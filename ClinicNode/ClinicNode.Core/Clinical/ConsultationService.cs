@@ -490,6 +490,8 @@ public sealed class ConsultationService : IConsultationService
         }
         db.PrescriptionLineItems.RemoveRange(group.LineItems.ToList());
         // JJQR - AI (Nov 21, 2026) - unique CreatedAt so reload/print order matches entry order
+        // JJQR - AI (2026-11-29) - why: owner: "the printing on prescriptions should follow what I put first... they get shuffled". One TICK apart was not enough: the SQLite copy stores a time only to about 0.1 ms (DateTimeOffsetToBinary), so every line came back with the SAME time and the order was left to the database. One MILLISECOND apart survives (and the cloud's SQL Server keeps it too).
+        // JJQR - END
         var rxIndex = 0;
         foreach (var line in draft.Prescriptions.Where(l => !string.IsNullOrWhiteSpace(l.GenericName)))
         {
@@ -511,7 +513,7 @@ public sealed class ConsultationService : IConsultationService
                 Route = NullIfBlank(line.Route),
                 AsNeeded = line.AsNeeded,
                 IsControlledSubstance = line.IsControlledSubstance,
-                CreatedAt = now.AddTicks(rxIndex++),
+                CreatedAt = now.AddMilliseconds(rxIndex++), //JJQR - AI (2026-11-29) - why: was AddTicks(...), lost by SQLite; see above //JJQR - END
             });
         }
         group.UpdatedAt = now;

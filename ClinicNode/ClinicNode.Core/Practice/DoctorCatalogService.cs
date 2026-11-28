@@ -119,7 +119,7 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
                 bookings.TryGetValue(c.BookingId, out var b);
                 var vit = readings.Where(v => v.BookingId == c.BookingId && !string.IsNullOrWhiteSpace(v.Value))
                     .Select(v => templates.TryGetValue(v.TemplateId, out var t) ? $"{t.Description} {v.Value}{(string.IsNullOrEmpty(t.Unit) ? "" : " " + t.Unit)}" : v.Value);
-                var rx = groups.Where(g => g.BookingId == c.BookingId).SelectMany(g => g.LineItems)
+                var rx = groups.Where(g => g.BookingId == c.BookingId).SelectMany(g => g.LineItems.OrderBy(i => i.CreatedAt)) //JJQR - AI (2026-11-29) - why: medicines in the order entered //JJQR - END
                     .Select(i => $"{i.GenericName} {i.Dosage} #{i.Quantity}");
                 return new PastVisit(
                     c.BookingId, b?.AppointmentDate ?? DateOnly.FromDateTime(c.CreatedAt.UtcDateTime), c.Status.ToString(),

@@ -161,7 +161,7 @@ public sealed class PrintDocumentFactory : IPrintDocumentFactory
             b.AppointmentDate,
             b.QueueNumber,
             b.VisitType.ToString(),
-            group?.LineItems.Select(i => (i.GenericName, i.Dosage, i.Quantity, i.Instruction, i.Timing, i.MealRelation, i.Route)).ToList() ?? [],
+            group?.LineItems.OrderBy(i => i.CreatedAt).Select(i => (i.GenericName, i.Dosage, i.Quantity, i.Instruction, i.Timing, i.MealRelation, i.Route)).ToList() ?? [],
             labs.Select(l => (l.TestName, l.Reason, l.SpecimenType, l.ClinicalIndication)).ToList(),
             cert,
             follow is null ? null : follow.FollowUpDate.ToString("dd MMM yyyy", CultureInfo.GetCultureInfo("en-PH")) +

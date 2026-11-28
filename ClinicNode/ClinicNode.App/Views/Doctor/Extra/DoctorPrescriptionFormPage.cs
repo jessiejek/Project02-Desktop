@@ -231,7 +231,9 @@ public sealed class DoctorPrescriptionFormPage : ContentPage
                 return Task.CompletedTask;
             }));
         host.Children.Add(head);
-        foreach (var item in items.OrderBy(i => i.GenericName, StringComparer.CurrentCulture))
+        //JJQR - AI (2026-11-29) - why: owner: "the printing on prescriptions should follow what I put first". The list used to be shown A-Z while the prescription is saved and printed in the order entered, so what she saw was not what printed. Same controls, same place; only the order of the rows (the order entered) changes, and every row is still built fresh on this redraw.
+        foreach (var item in items)
+        //JJQR - END
         {
             var d = item;
             var line = d.ToLine();

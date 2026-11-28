@@ -132,7 +132,7 @@ public sealed class DoctorPatientsService : IDoctorPatientsService
         var groups = await db.PrescriptionGroups.AsNoTracking().Include(g => g.LineItems)
             .Where(g => g.PatientId == patientId && g.DoctorId == doctorId).ToListAsync(ct);
         var rx = groups.OrderByDescending(g => g.CreatedAt).Select(g => new ChartRxGroup(g.GroupId, g.BookingId, g.CreatedAt,
-            g.LineItems.Select(i => new ChartRxLine(i.GenericName, i.Dosage, i.Quantity, i.Instruction)).ToList())).ToList();
+            g.LineItems.OrderBy(i => i.CreatedAt).Select(i => new ChartRxLine(i.GenericName, i.Dosage, i.Quantity, i.Instruction)).ToList())).ToList(); //JJQR - AI (2026-11-29) - why: the chart lists a prescription's medicines in the order the doctor entered them (it had no ORDER BY) //JJQR - END
 
         var labs = await db.PatientLabResults.AsNoTracking().Where(l => l.PatientId == patientId).ToListAsync(ct);
         var docs = await db.PatientDocuments.AsNoTracking().Where(d => d.PatientId == patientId).ToListAsync(ct);

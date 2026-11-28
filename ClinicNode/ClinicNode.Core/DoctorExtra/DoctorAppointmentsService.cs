@@ -78,7 +78,7 @@ public sealed class DoctorAppointmentsService : IDoctorAppointmentsService
         {
             var date = dates.TryGetValue(c.BookingId, out var d) ? d : ClinicClock.DateOf(c.CreatedAt);
             var summary = string.Join(" · ", new[] { c.ChiefComplaint, c.Assessment }.Where(x => !string.IsNullOrWhiteSpace(x)));
-            var names = rx.Where(g => g.BookingId == c.BookingId).SelectMany(g => g.LineItems).Select(i => i.GenericName).ToList();
+            var names = rx.Where(g => g.BookingId == c.BookingId).SelectMany(g => g.LineItems.OrderBy(i => i.CreatedAt)).Select(i => i.GenericName).ToList(); //JJQR - AI (2026-11-29) - why: medicines in the order entered //JJQR - END
             var fu = followUps.FirstOrDefault(f => f.ConsultationId == c.ConsultationId);
             return new PreviousConsultation(c.ConsultationId, c.BookingId, date,
                 doctors.TryGetValue(c.DoctorId, out var n) ? n : "—",
