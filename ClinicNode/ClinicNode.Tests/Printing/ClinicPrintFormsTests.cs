@@ -1,4 +1,5 @@
 //JJQR - AI (Nov 21, 2026) - content and paper-size tests for the four clinic prints (Rx A5, lab 4.3x6.4in, med cert A5, queue slip).
+using System.Text.RegularExpressions;
 using ClinicNode.Core.Printing;
 using static ClinicNode.Tests.Printing.PrintingTestData;
 
@@ -41,10 +42,11 @@ public class ClinicPrintFormsTests
 
     //JJQR - AI (2026-11-26) - GAV-14 bigger print: up to six ordinary lines stay on one A5 page (roomy size for 1-3), more flow onto a 2nd page at the same size
     [Fact]
-    public void More_than_six_medicines_switches_to_the_tall_layout()
+    public void More_than_six_medicines_goes_on_to_a_second_full_sheet()
     {
-        var html = ClinicPrintForms.Prescription(Clinic, Doctor, Patient, Enumerable.Repeat(Paracetamol, 7).ToList(), clock: Nov21).Html;
-        Assert.Contains("form form-rx form-tall", html);
+        var html = ClinicPrintForms.Prescription(Clinic, Doctor, Patient, Enumerable.Repeat(Paracetamol, 7).ToList(), clock: Nov21).Html; //JJQR - AI (2026-11-29) - why: 7+ medicines are separate full sheets now (page 1 is marked rx-more = a page break follows), no more flowing "form-tall" //JJQR - END
+        Assert.Contains("<div class=\"form form-rx rx-more\">", html);
+        Assert.DoesNotContain("form-tall", Body(html));
     }
 
     [Fact]
@@ -54,6 +56,68 @@ public class ClinicPrintFormsTests
         Assert.Contains("<div class=\"form form-rx\">", six);
         var three = ClinicPrintForms.Prescription(Clinic, Doctor, Patient, Enumerable.Repeat(Paracetamol, 3).ToList(), clock: Nov21).Html;
         Assert.Contains("<div class=\"form form-rx rx-roomy\">", three);
+    }
+    //JJQR - END
+
+    //JJQR - AI (2026-11-29) - why: owner: "if medication is many it reaches 2 pages, 2nd page has nothing but meds, should have header and footer too". Every page of a long prescription is a full sheet.
+    static string Body(string html) => html[(html.LastIndexOf("</style>", StringComparison.Ordinal) + "</style>".Length)..]; // what is printed, after the last style block
+
+    static int Count(string html, string needle) => (html.Length - html.Replace(needle, "").Length) / needle.Length;
+
+    static List<RxLine> Meds(int n) => Enumerable.Range(1, n).Select(i => new RxLine { GenericName = "TESTMED" + i, Dosage = "500MG", Quantity = "10", Instruction = "1 TAB ONCE A DAY", Route = "PO", Indication = "HPN" }).ToList();
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(3, 1)]
+    [InlineData(6, 1)]
+    [InlineData(7, 2)]
+    [InlineData(12, 2)]
+    [InlineData(13, 3)]
+    [InlineData(18, 3)]
+    public void Every_sheet_has_the_header_and_the_footer(int medicines, int pages)
+    {
+        var html = ClinicPrintForms.Prescription(Clinic, Doctor, Patient, Meds(medicines), "2026-11-29", "December 6, 2026", Nov21).Html;
+        var body = Body(html);
+        Assert.Equal(pages, Count(body, "<div class=\"form form-rx"));
+        Assert.Equal(medicines, Count(body, "<tr class=\"rx-row\">"));
+        foreach (var cls in new[] { "class=\"lh-doc\"", "class=\"lh-c1\"", "Patient's Name:", "class=\"rx-img\"", "class=\"rx-date\"", "<thead>", "class=\"rx-next\"", "class=\"rx-sig-block\"", "License No:", "PTR No:" })
+            Assert.True(Count(body, cls) == pages, cls + " must appear once per sheet (" + pages + ")");
+        Assert.Equal(pages, Count(body, "Juan Dela Cruz"));
+        Assert.Equal(pages > 1 ? pages : 0, Count(body, "class=\"rx-pageno\""));
+        Assert.Equal(pages - 1, Count(body, " rx-more\""));
+        for (var p = 1; p < pages; p++) Assert.Contains("Page " + p + " of " + pages + "<", body);
+        if (pages > 1) Assert.Contains("Page " + pages + " of " + pages + "<", body);
+        // the medicines stay in order and none is lost or repeated
+        var order = Regex.Matches(body, @"TESTMED(\d+)").Select(m => int.Parse(m.Groups[1].Value)).ToList();
+        Assert.Equal(Enumerable.Range(1, medicines).ToList(), order);
+    }
+
+    [Fact]
+    public void Pages_are_split_by_the_height_guess_and_never_empty_or_split_a_medicine()
+    {
+        static int[] Sizes(IReadOnlyList<RxLine> items) => ClinicFormsHtml.RxPages(items).Select(p => p.Count).ToArray();
+        Assert.Equal([0], Sizes([]));
+        Assert.Equal([1], Sizes(Meds(1)));
+        Assert.Equal([6], Sizes(Meds(6)));
+        Assert.Equal([6, 1], Sizes(Meds(7)));
+        Assert.Equal([6, 6, 6, 1], Sizes(Meds(19)));
+        var longSig = "TAKE ONE TABLET EVERY 8 HOURS WITH FOOD FOR COUGH AND WHEEZING, CONTINUE UNTIL THE SYMPTOMS RESOLVE COMPLETELY PLEASE";
+        var longs = Meds(8).Select(m => m with { Instruction = longSig }).ToList();
+        var sizes = Sizes(longs);
+        Assert.True(sizes.Length >= 2 && sizes.All(s => s is >= 1 and <= 6));
+        Assert.Equal(8, sizes.Sum());
+        Assert.True(sizes[0] < 6, "six very long lines would not fit one sheet");
+    }
+
+    [Fact]
+    public void Page_break_css_and_the_mac_renderer_flag_match_the_sheets()
+    {
+        var html = ClinicPrintForms.Prescription(Clinic, Doctor, Patient, Meds(8), clock: Nov21).Html;
+        Assert.Contains(".form.form-rx.rx-more { break-after: page; page-break-after: always; }", html);
+        Assert.Contains(".form-rx + .form-rx { margin-top: 18px; }", html);
+        Assert.Contains(" rx-more\"", html); // what MacPrintRenderer looks for to draw every page
+        var one = ClinicPrintForms.Prescription(Clinic, Doctor, Patient, Meds(6), clock: Nov21).Html;
+        Assert.DoesNotContain(" rx-more\"", Body(one)); // a one-page prescription is drawn as one sheet
     }
     //JJQR - END
 

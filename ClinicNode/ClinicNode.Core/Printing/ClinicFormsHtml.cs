@@ -602,7 +602,7 @@ public static class ClinicFormsHtml
         return med > ind ? med : ind;
     }
 
-    /// <summary>Biggest size that still fits one A5 page: roomy (1-3 medicines) &gt; airy (up to 4) &gt; normal (up to 6); otherwise normal size in the flowing "form-tall" layout (same as the web).</summary>
+    /// <summary>Biggest size that still fits one A5 page: roomy (1-3 medicines) &gt; airy (up to 4) &gt; normal (up to 6); otherwise normal size on several full sheets, see <see cref="RxPages"/> (same as the web).</summary>
     public static (bool Roomy, bool Airy, bool Tall) RxLayout(IReadOnlyList<RxLine> items)
     {
         bool Fits(bool roomy, int extra)
@@ -617,37 +617,70 @@ public static class ClinicFormsHtml
         return (false, false, true);
     }
 
-    /// <summary>True when the prescription needs the flowing "form-tall" layout (more than six lines, or rows too tall for one page).</summary>
+    /// <summary>True when the prescription needs more than one sheet (more than six lines, or rows too tall for one page).</summary>
     public static bool IsTallPrescription(IReadOnlyList<RxLine> items) => RxLayout(items).Tall;
+    //JJQR - END
+
+    //JJQR - AI (2026-11-29) - why: owner: "if medication is many it reaches 2 pages, 2nd page has nothing but meds, should have header and footer too". Exact port of print-forms-html.ts rxPages: the medicines are split into pages (same height guess, at most RxOnePageMax per page) and every page is its own full A5 sheet with the letterhead, patient lines, Rx sign, table header, Next appointment and signature block.
+    const int RxPageRows = RxRowsSpace - RxSpare;
+
+    /// <summary>The medicines of each printed page (one entry when they all fit on one sheet; a medicine never splits across pages).</summary>
+    public static IReadOnlyList<IReadOnlyList<RxLine>> RxPages(IReadOnlyList<RxLine> items)
+    {
+        if (!RxLayout(items).Tall) return new List<IReadOnlyList<RxLine>> { items };
+        var pages = new List<IReadOnlyList<RxLine>>();
+        var cur = new List<RxLine>();
+        var used = 0;
+        foreach (var it in items)
+        {
+            var h = RxRowHeight(it, false);
+            if (cur.Count > 0 && (cur.Count >= RxOnePageMax || used + h > RxPageRows))
+            {
+                pages.Add(cur);
+                cur = new List<RxLine>();
+                used = 0;
+            }
+            cur.Add(it);
+            used += h;
+        }
+        if (cur.Count > 0) pages.Add(cur);
+        return pages;
+    }
     //JJQR - END
 
     public static string BuildPrescriptionHtml(RxHtmlOptions opts)
     {
-        var rows = string.Concat(opts.Items.Select(RxRow));
-        var layout = RxLayout(opts.Items); //JJQR - AI (2026-11-26) - GAV-14 bigger print: size + one page or flowing, same as the web //JJQR - END
-        var tall = layout.Tall;
+        var layout = RxLayout(opts.Items); //JJQR - AI (2026-11-26) - GAV-14 bigger print: size + one page or the next page, same as the web //JJQR - END
+        var pages = RxPages(opts.Items); //JJQR - AI (2026-11-29) - why: every page of a long prescription is a full sheet (header + footer), see RxPages //JJQR - END
         var css = FormsCss.ShellCss(opts.PageSize, "148mm", "210mm") + FormsCss.A5LetterheadCss("1.58in") + FormsCss.PrescriptionCss();
 
         var next = opts.NextAppointment ?? "";
-        var inner =
-            LetterheadHtml(opts.Origin) +
-            "<div class=\"rule-double\"></div>" +
-            "<div class=\"rx-name\"><span>Patient's Name:</span><span class=\"u grow\">" + E(opts.Patient.FullName) + "</span></div>" +
-            "<div class=\"rx-age\"><span>Age:</span><span class=\"u age\">" + E(opts.Age) + "</span></div>" +
-            "<div class=\"rx-sex\"><span>Sex:</span><span class=\"u sex\">" + E(opts.Patient.Sex) + "</span></div>" +
-            "<div class=\"rx-addr\"><span>Address:</span><span class=\"u grow\">" + E(opts.Patient.Address) + "</span></div>" +
-            "<div class=\"rx-date\"><span>Date:</span><span class=\"u date\">" + E(opts.Date) + "</span></div>" +
-            "<img class=\"rx-img\" src=\"" + Asset(opts.Origin, "rx.png") + "\" alt=\"Rx\" />" +
-            "<table class=\"rx-tbl\">" +
-              "<colgroup><col class=\"col-med\" /><col class=\"col-dur\" /><col class=\"col-ind\" /></colgroup>" +
-              "<thead><tr><td class=\"h-empty\"></td><th>DURATION</th><th>INDICATION</th></tr></thead>" +
-              "<tbody>" + rows + "</tbody>" +
-            "</table>" +
-            "<div class=\"rx-next\"><span>Next appointment:</span><span class=\"u next-u\">" + E(next) + "</span></div>" +
-            "<div class=\"rx-sig-block\">" + SignatureBlock(opts.Doctor) + "</div>";
-
-        return "<style>" + css + "</style>" +
-               "<div class=\"form form-rx" + (tall ? " form-tall" : "") + (layout.Roomy ? " rx-roomy" : layout.Airy ? " rx-airy" : "") + "\">" + inner + "</div>"; //JJQR - AI (2026-11-26) - GAV-14 roomy/airy size class //JJQR - END
+        //JJQR - AI (2026-11-29) - why: one sheet per page; header and footer are built once per page so each sheet is complete
+        var sb = new StringBuilder("<style>" + css + "</style>");
+        for (var p = 0; p < pages.Count; p++)
+        {
+            var rows = string.Concat(pages[p].Select(RxRow));
+            var inner =
+                LetterheadHtml(opts.Origin) +
+                "<div class=\"rule-double\"></div>" +
+                "<div class=\"rx-name\"><span>Patient's Name:</span><span class=\"u grow\">" + E(opts.Patient.FullName) + "</span></div>" +
+                "<div class=\"rx-age\"><span>Age:</span><span class=\"u age\">" + E(opts.Age) + "</span></div>" +
+                "<div class=\"rx-sex\"><span>Sex:</span><span class=\"u sex\">" + E(opts.Patient.Sex) + "</span></div>" +
+                "<div class=\"rx-addr\"><span>Address:</span><span class=\"u grow\">" + E(opts.Patient.Address) + "</span></div>" +
+                "<div class=\"rx-date\"><span>Date:</span><span class=\"u date\">" + E(opts.Date) + "</span></div>" +
+                "<img class=\"rx-img\" src=\"" + Asset(opts.Origin, "rx.png") + "\" alt=\"Rx\" />" +
+                (pages.Count > 1 ? "<div class=\"rx-pageno\">Page " + (p + 1) + " of " + pages.Count + "</div>" : "") +
+                "<table class=\"rx-tbl\">" +
+                  "<colgroup><col class=\"col-med\" /><col class=\"col-dur\" /><col class=\"col-ind\" /></colgroup>" +
+                  "<thead><tr><td class=\"h-empty\"></td><th>DURATION</th><th>INDICATION</th></tr></thead>" +
+                  "<tbody>" + rows + "</tbody>" +
+                "</table>" +
+                "<div class=\"rx-next\"><span>Next appointment:</span><span class=\"u next-u\">" + E(next) + "</span></div>" +
+                "<div class=\"rx-sig-block\">" + SignatureBlock(opts.Doctor) + "</div>";
+            sb.Append("<div class=\"form form-rx" + (p < pages.Count - 1 ? " rx-more" : "") + (layout.Roomy ? " rx-roomy" : layout.Airy ? " rx-airy" : "") + "\">" + inner + "</div>"); //JJQR - AI (2026-11-26) - GAV-14 roomy/airy size class //JJQR - END
+        }
+        return sb.ToString();
+        //JJQR - END
     }
 
     static string NormLab(string s) => Regex.Replace(s.ToLowerInvariant(), "[^a-z0-9]+", " ", Js).Trim();

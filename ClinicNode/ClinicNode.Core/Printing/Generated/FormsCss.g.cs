@@ -542,7 +542,6 @@ img { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exa
 .rx-roomy .cb { width: 11px; height: 11px; font-size: 10px; line-height: 10px; }
 .rx-roomy .rx-ind { font-size: 9.5pt; }
 .rx-airy .rx-row td { padding: 15px 5px 15px; }
-.form-tall.form-rx { display: flow-root; }
 /* JJQR - END */
 .rx-next {
   position: absolute;
@@ -562,24 +561,20 @@ img { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exa
 }
 .form-rx .sig-name { font-size: 7.5pt; height: 0.17in; line-height: 0.17in; }
 .form-rx .sig-row { font-size: 7.5pt; height: 0.17in; margin: 0; line-height: 0.17in; }
-.form-tall .rx-tbl {
-  position: relative;
-  top: auto;
-  margin: 2.58in 0 0 0.43in; /* JJQR - AI (2026-11-26) - GAV-14: same start as the one-page table (was 2.87in) JJQR - END */
+/* JJQR - AI (2026-11-29) - why: "2nd page has nothing but meds, should have header and footer too". Each page of a long prescription is its own A5 sheet (.form-rx, same fixed layout as a one-page prescription); every sheet but the last ends with a page break. "Page 1 of 2" sits in the empty corner of the table header, beside the Rx sign (only when there are 2 or more pages). */
+.rx-pageno {
+  position: absolute;
+  left: 1.15in;
+  top: 2.66in;
+  font-size: 8pt;
+  color: #555;
+  white-space: nowrap;
 }
-.form-tall .rx-next {
-  position: relative;
-  top: auto;
-  left: auto;
-  margin: 0.35in 0 0.2in 0.41in;
+.form-rx + .form-rx { margin-top: 18px; }
+@media print {
+  .form.form-rx.rx-more { break-after: page; page-break-after: always; }
 }
-.form-tall .rx-sig-block {
-  position: relative;
-  top: auto;
-  left: auto;
-  right: auto;
-  margin: 0.15in var(--pad-r) 0.2in 55%;
-}
+/* JJQR - END */
 """ + "\n";
 
     public static string LabRequestCss() => "\n" + """

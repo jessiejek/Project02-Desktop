@@ -59,8 +59,10 @@ public static class MacPrintRenderer
             renderer.SetValueForKey(NSValue.FromCGRect(paper), new NSString("printableRect"));
 
             var pages = (int)renderer.NumberOfPages;
-            // Fixed forms (and thermal rolls) are one sheet; only the long "form-tall" prescription and printer-default jobs may flow.
-            var flows = kind == PaperKind.PrinterDefault || document.Html.Contains("form form-rx form-tall", StringComparison.Ordinal);
+            // Fixed forms (and thermal rolls) are one sheet; only a long (several-sheet) prescription and printer-default jobs may flow.
+            //JJQR - AI (2026-11-29) - why: a long prescription is now several full A5 sheets, each (but the last) marked class "rx-more" (it was one flowing "form-tall" form); without this the Mac would draw only the first sheet
+            var flows = kind == PaperKind.PrinterDefault || document.Html.Contains(" rx-more\"", StringComparison.Ordinal);
+            //JJQR - END
             var drawPages = flows ? Math.Max(1, pages) : 1;
 
             var data = new NSMutableData();

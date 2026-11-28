@@ -47,6 +47,13 @@ rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "Nov
 rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "November 26, 2026", items: [meds[4], meds[4], meds[1], meds[4]] });
 rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "November 26, 2026", items: [...shortMeds, meds[0], meds[1]] });
 // JJQR - END
+// JJQR - AI (2026-11-29) - long prescriptions: every page is a full sheet (header + footer). 7 short lines (6 + 1), 13 (6 + 6 + 1, with a next appointment and S2), long sigs (fewer per page), 3 sheets from the mixed list, and an empty list
+rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "November 29, 2026", items: [...shortMeds, shortMeds[0]], nextAppointment: "December 6, 2026" });
+rx({ origin: ORIGIN, pageSize: "148mm 210mm", doctor, patient, age: "34", date: "November 29, 2026", items: [...shortMeds, ...shortMeds, shortMeds[3]], nextAppointment: "December 6, 2026" });
+rx({ origin: "", pageSize: "148mm 210mm", doctor: doctorNoS2, patient: patientF, age: "7", date: "November 29, 2026", items: [meds[4], meds[4], meds[1], meds[4], meds[4], meds[1], meds[4], meds[0]] });
+rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "November 29, 2026", items: [...meds, ...shortMeds, ...meds, shortMeds[1]] });
+rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "November 29, 2026", items: [] });
+// JJQR - END
 mc({ origin: ORIGIN, pageSize: "148mm 210mm", doctor, patient, issueDate: "November 21, 2026", address: "Buaya, Lapu Lapu City", examinedAt: "Grace Medical Clinic", examFrom: "November 20, 2026", examTo: "November 21, 2026", diagnosis: "Acute   upper respiratory\ninfection", recommendations: "Rest for 3 days", purposeException: "", comeBackOn: "November 28, 2026" });
 mc({ origin: "", pageSize: "148mm 210mm", doctor: doctorNoS2, patient: patientF, issueDate: "June 1, 2026", address: "Pusok, Lapu-Lapu", examinedAt: "", examFrom: "", examTo: "", diagnosis: "", recommendations: "", purposeException: "  legal proceedings  ", comeBackOn: "" });
 // JJQR - AI (2026-11-27) - one diagnosis per ruled line: "1) ...;2) ..." with 3 items, "1." markers, 5 lines (extra ruled lines), a long item that wraps, doses/words that must not split, escaping
