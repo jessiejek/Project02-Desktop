@@ -125,7 +125,7 @@ public sealed class LeftoverQueueSection(Page page, IServiceProvider services, F
                 if (ListOpen(qKey)) { //JJQR - AI (2026-11-26) //JJQR - END
                 var th = RowGrid(new Thickness(14, 6));
                 th.BackgroundColor = ClinicTheme.Color("SurfaceContainerLow");
-                string[] heads = ["QUEUE", "PATIENT", "VISIT", "STATUS", ""];
+                string[] heads = ["QUEUE", "PATIENT", "VISIT", "STATUS"]; //JJQR - AI (2026-12-01) - why: no action column any more //JJQR - END
                 for (var h = 0; h < heads.Length; h++) th.Add(ClinicTheme.Text(heads[h], "LabelSm"), h, 0);
                 box.Children.Add(th);
                 foreach (var r in d.Queue)
@@ -151,12 +151,10 @@ public sealed class LeftoverQueueSection(Page page, IServiceProvider services, F
     }
     //JJQR - END
 
-#if WINDOWS
-    const double ActionWidth = 360; // WINDOWS ONLY: WinUI buttons are wider (padding / font); keep all three on one line without cutting
-#else
-    const double ActionWidth = 330;
-#endif
-    static readonly GridLength[] Cols = [new GridLength(92), GridLength.Star, new GridLength(110), new GridLength(150), new GridLength(ActionWidth)];
+    //JJQR - AI (2026-12-01) - why: owner screenshot: the fixed columns (with a 360 action column) needed 804 but the card on Today is 754 wide, so PATIENT got 0: the name wrapped letter by letter (huge rows) and "Mark no-show" was cut.
+    // The three actions now sit on their own line under the patient, so the name keeps the free width on every screen.
+    static readonly GridLength[] Cols = [new GridLength(92), GridLength.Star, new GridLength(110), new GridLength(150)];
+    //JJQR - END
 
     static Grid RowGrid(Thickness pad)
     {
@@ -212,7 +210,14 @@ public sealed class LeftoverQueueSection(Page page, IServiceProvider services, F
         noShow.VerticalOptions = LayoutOptions.Center;
         noShow.Margin = new Thickness(4, 0, 0, 0);
         act.Children.Add(noShow);
-        row.Add(queue, 0, 0); row.Add(who, 1, 0); row.Add(visit, 2, 0); row.Add(status, 3, 0); row.Add(act, 4, 0);
+        //JJQR - AI (2026-12-01) - why: the actions are the row's second line (see Cols)
+        row.RowSpacing = 8;
+        row.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        row.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        row.Add(queue, 0, 0); row.Add(who, 1, 0); row.Add(visit, 2, 0); row.Add(status, 3, 0);
+        row.Add(act, 0, 1);
+        Grid.SetColumnSpan(act, Cols.Length);
+        //JJQR - END
         return row;
     }
 

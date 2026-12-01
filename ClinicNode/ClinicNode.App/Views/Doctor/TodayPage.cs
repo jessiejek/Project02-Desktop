@@ -300,7 +300,7 @@ public sealed class TodayPage : ContentPage
         var stacked = false;
         cols.SizeChanged += (_, _) =>
         {
-            var narrow = cols.Width > 0 && cols.Width < 1080;
+            var narrow = cols.Width > 0 && cols.Width < 1240; //JJQR - AI (2026-12-01) - why: was 1080; between the two the queue's fixed columns (614) left the patient name almost no width //JJQR - END
             if (narrow == stacked) return;
             stacked = narrow;
             cols.ColumnDefinitions.Clear(); cols.RowDefinitions.Clear();
