@@ -18,26 +18,28 @@ public class PaperQueueTests
 {
     private static Task<ApiRig> StartAsync() => ApiRig.StartAsync(s => s.AddOnlineFirst<IStaffWalkInService, ApiStaffWalkInService, StaffWalkInService>());
 
+    //JJQR - AI (2026-12-01) - why: since 24 Nov (504e254) numbers carry on from the last one and there are no reserved blocks; was: no number at all. The patient is still never blocked and still waits for sync
     [Fact]
-    public async Task Offline_with_no_reserved_number_the_patient_is_added_without_a_number_and_queued_for_sync()
+    public async Task Offline_the_first_patient_of_the_day_gets_number_one_and_is_queued_for_sync()
     {
         await using var rig = await StartAsync();
         var patient = await rig.Get<IPatientService>().CreateAsync(new NewPatientRequest("Paper", "Queue", new DateOnly(1990, 1, 1), SexType.Female));
-        await rig.GoOfflineAsync();                                  // no block was reserved on this computer
+        await rig.GoOfflineAsync();                                  // no block was reserved on this computer (none are any more)
         var bookingId = Guid.NewGuid();
 
         var r = await rig.Get<IStaffWalkInService>().CheckInWalkInAsync(new WalkInRequest(patient.PatientId, rig.DoctorId, BookingId: bookingId));
 
         Assert.True(r.Succeeded, r.Error);
-        Assert.Equal("", r.Ticket!.QueueNumber);                      // no number yet
+        Assert.Equal("R-001", r.Ticket!.QueueNumber);                 // each day starts at 1
         await using var db = await rig.Get<IDbContextFactory<ClinicAppDbContext>>().CreateDbContextAsync();
         var b = await db.Bookings.SingleAsync(x => x.BookingId == bookingId);
-        Assert.Null(b.QueueNumber);
+        Assert.Equal("R-001", b.QueueNumber);
         Assert.Equal(BookingStatus.CheckedIn, b.Status);              // the doctor can start the visit
         Assert.True(await db.Set<ClinicApp.Domain.Entities.Payment>().AnyAsync(p => p.BookingId == bookingId));
         var pending = await rig.Get<ClinicNode.Data.ISyncOutbox>().CountPendingAsync(db);
         Assert.True(pending > 0, "the booking must wait in the outbox for the next sync");
     }
+    //JJQR - END
 
     [Fact]
     public async Task Several_paper_queue_patients_can_be_added_and_pressing_the_button_again_does_not_duplicate()

@@ -18,6 +18,7 @@ public class SyncRulesAndStatusTests
     public async Task Sync_pulled_password_hash_enables_offline_login_and_keeps_local_lockout_counters()
     {
         await using var host = await SyncTestHost.StartAsync();
+        host.Cloud.ServerNow = DateTimeOffset.UtcNow; //JJQR - AI (2026-12-01) - why: the fake server's fixed 21 Nov date passed the 7-day offline sign-in limit, so sign-in was refused for the wrong reason //JJQR - END
         JsonObject userRow;
         Guid userId;
         await using (var db = await host.DbAsync())
@@ -44,6 +45,7 @@ public class SyncRulesAndStatusTests
     public async Task Sync_pulled_deactivation_and_account_delete_block_offline_login()
     {
         await using var host = await SyncTestHost.StartAsync();
+        host.Cloud.ServerNow = DateTimeOffset.UtcNow; //JJQR - AI (2026-12-01) - why: the fake server's fixed 21 Nov date passed the 7-day offline sign-in limit, so sign-in was refused for the wrong reason //JJQR - END
         JsonObject staffRow;
         Guid staffId, adminUserId;
         await using (var db = await host.DbAsync())
