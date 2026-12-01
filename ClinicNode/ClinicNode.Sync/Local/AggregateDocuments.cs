@@ -758,6 +758,8 @@ public static class AggregateDocuments
             return true;
         }
 
+        if (await TakeSettledPaymentAsync(db, local, data, ct)) return true; //JJQR - AI (2026-12-01) - see below //JJQR - END
+
         // Single writer: the node's payment wins; the cloud edit is flagged, never merged.
         await SyncLocalStore.AddConflictAsync(db, new SyncConflict
         {
@@ -767,6 +769,36 @@ public static class AggregateDocuments
         }, ct);
         return false;
     }
+
+    //JJQR - AI (2026-12-01) - why: owner's Sync review filled with "cloud copy of this payment differs" after visits the SERVER marked paid (Admin switch "mark paid when the doctor completes").
+    // This computer refused the server's Paid and stayed Unpaid, so offline the visit still looked unpaid (it could be collected twice).
+    // Now: this copy is still Unpaid, nothing here waits to be sent, the server says Paid or Waived with the SAME amount -> take the server's. A different amount, or a payment recorded here, is still flagged.
+    private static async Task<bool> TakeSettledPaymentAsync(ClinicAppDbContext db, Payment local, JsonObject data, CancellationToken ct)
+    {
+        if (local.Status != PaymentStatus.Unpaid) return false;
+        if ((PaymentStatus?)Convert(data["status"], typeof(PaymentStatus)) is not (PaymentStatus.Paid or PaymentStatus.Waived)) return false;
+        if ((decimal?)Convert(data["amount"], typeof(decimal)) != local.Amount) return false;
+        if (await SyncLocalStore.HasPendingAsync(db, Aggregates.Payment, local.PaymentId.ToString(), ct)) return false;
+        Apply(db, local, (JsonObject)data.DeepClone(), isNew: false);
+        await db.SaveChangesAsync(ct);
+        await RestoreUpdatedAtAsync(db, local, UpdatedAtFromJson(data), ct);
+        return true;
+    }
+
+    /// <summary>The same rule for review items listed by an older version: the item holds the server's copy (a Paid payment never goes back to Unpaid), so take it; the caller closes the item.</summary>
+    internal static async Task<bool> TakeSettledPaymentAsync(ClinicAppDbContext db, SyncConflict c, CancellationToken ct)
+    {
+        if (c.ReasonCode != "not_owner" || c.Aggregate != Aggregates.Payment || string.IsNullOrWhiteSpace(c.CloudJson) || !Guid.TryParse(c.EntityId, out var id)) return false;
+        try
+        {
+            if (JsonNode.Parse(c.CloudJson) is not JsonObject cloud || Convert(cloud["payment_id"], typeof(Guid)) is not Guid same || same != id) return false;
+            var local = await db.Set<Payment>().FirstOrDefaultAsync(p => p.PaymentId == id, ct);
+            if (local is null) return false;
+            return SameValues(ToJson(db, local), cloud) || await TakeSettledPaymentAsync(db, local, cloud, ct); // same already = nothing left to review
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { db.ChangeTracker.Clear(); return false; } // keep the item listed
+    }
+    //JJQR - END
 
     //JJQR - AI (Nov 23, 2026) - owner: "what is the point of showing it if after pressing Sync it is still there". A review item whose two columns hold the SAME values (500 and 500.00, the same time with more decimals, a consultation that is identical on both sides) tells nobody anything.
     // True when the computer's copy and the server's copy of the record carry the same content, ignoring who wrote it and the version counter.

@@ -448,7 +448,7 @@ public static class SyncLocalStore
     {
         var cleared = 0;
         foreach (var c in await ListOpenConflictsAsync(db, 500, ct))
-            if (AggregateDocuments.IsHarmlessDifference(c)) { await ResolveConflictAsync(db, c.Id, ct); cleared++; }
+            if (AggregateDocuments.IsHarmlessDifference(c) || await AggregateDocuments.TakeSettledPaymentAsync(db, c, ct)) /* JJQR - AI (2026-12-01) - payments the server settled */ { await ResolveConflictAsync(db, c.Id, ct); cleared++; }
         return cleared;
     }
     //JJQR - END

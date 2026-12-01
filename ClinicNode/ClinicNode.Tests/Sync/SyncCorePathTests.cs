@@ -289,6 +289,55 @@ public class SyncCorePathTests
         Assert.Contains(await SyncLocalStore.ListOpenConflictsAsync(db2), c => c.Kind == "cloud_edit_flagged" && c.Aggregate == "payment");
     }
 
+    //JJQR - AI (2026-12-01) - owner's Sync review: visits the server marked paid by itself were flagged and stayed Unpaid on this computer
+    [Theory]
+    [InlineData("new", "Paid", 0, false, true)]
+    [InlineData("new", "Waived", 0, false, true)]
+    [InlineData("old_item", "Paid", 0, false, true)]   // listed by an older version: taken and closed at the next sync
+    [InlineData("new", "Paid", 100, false, false)]     // the money differs: a person looks at it
+    [InlineData("old_item", "Paid", 100, false, false)]
+    [InlineData("new", "Paid", 0, true, false)]        // a change here still waits to be sent: never overwritten
+    [InlineData("old_item", "Paid", 0, true, false)]
+    public async Task A_payment_the_server_settled_is_taken_only_when_this_computer_has_nothing_of_its_own(string how, string status, int extra, bool unsent, bool taken)
+    {
+        await using var host = await SyncTestHost.StartAsync();
+        var (_, bookingId, _) = await MakeVisitAsync(host);
+        Assert.True((await host.Get<ISyncService>().RunOnceAsync()).Succeeded);
+        await using var db = await host.DbAsync();
+        await SyncLocalStore.EnsureSchemaAsync(db);
+        var local = await db.Payments.AsNoTracking().SingleAsync(p => p.BookingId == bookingId);
+        Assert.Equal(ClinicApp.Domain.Enums.PaymentStatus.Unpaid, local.Status);
+        if (unsent)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await new ClinicNode.Data.SyncOutbox().EnqueueAsync(db, new ClinicNode.Data.SyncOutboxEntry { OperationId = Guid.NewGuid(), Aggregate = "payment", EntityId = local.PaymentId, OperationType = "confirm", CreatedAt = DateTimeOffset.UtcNow });
+            await tx.CommitAsync();
+        }
+        Assert.Equal(unsent, await SyncLocalStore.HasPendingAsync(db, "payment", local.PaymentId.ToString()));
+        var cloud = new JsonObject
+        {
+            ["payment_id"] = local.PaymentId.ToString(), ["booking_id"] = bookingId.ToString(), ["amount"] = local.Amount + extra, ["status"] = status,
+            ["confirm_notes"] = "Marked paid automatically when the doctor completed the visit.",
+        };
+        if (how == "old_item")
+        {
+            await SyncLocalStore.AddConflictAsync(db, new ClinicNode.Sync.Local.SyncConflict
+            {
+                Aggregate = "payment", EntityId = local.PaymentId.ToString(), Kind = "cloud_edit_flagged", ReasonCode = "not_owner", Message = "x",
+                LocalJson = """{"status":"Unpaid"}""", CloudJson = cloud.ToJsonString(),
+            });
+            await SyncLocalStore.AutoResolveHarmlessConflictsAsync(db);
+        }
+        else await ClinicNode.Sync.Local.AggregateDocuments.ApplyAsync(db, new ClinicNode.Sync.PulledChange("payment", local.PaymentId.ToString(), false, cloud), ClinicNode.Sync.Local.ApplyMode.Pull);
+
+        await using var db2 = await host.DbAsync();
+        var after = await db2.Payments.SingleAsync(p => p.PaymentId == local.PaymentId);
+        Assert.Equal(taken ? status : "Unpaid", after.Status.ToString());
+        Assert.Equal(local.Amount, after.Amount);
+        Assert.Equal(!taken, (await SyncLocalStore.ListOpenConflictsAsync(db2)).Any(c => c.Aggregate == "payment"));
+    }
+    //JJQR - END
+
     //JJQR - AI (Nov 23, 2026) - offline audit (the owner's real database): an identical payment coming back from the server was flagged "cloud copy differs" because of timestamp precision (4 vs 7 decimals) and 500 vs 500.0
     [Fact]
     public async Task An_identical_cloud_payment_with_only_formatting_differences_is_not_flagged()
