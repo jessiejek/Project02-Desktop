@@ -365,9 +365,26 @@ img { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exa
 
 .form-mc .ln { width: auto; }
 /* JJQR - AI (2026-11-27) - why: the diagnosis block can get extra ruled lines (tighter spacing, still one page); defaults = the 3 printed lines */
-.mc-diag .wl { height: var(--dx-lh, 0.23in); }
-.mc-diag .write-text { line-height: var(--dx-lh, 0.23in); height: var(--dx-h, 0.69in); font-size: var(--dx-fs, 9pt); }
-.mc-diag .write-lbl { height: var(--dx-lh, 0.23in); line-height: var(--dx-lh, 0.23in); font-size: var(--dx-fs, 9pt); }
+.mc-diag .wl, .mc-rec .wl { height: var(--dx-lh, 0.23in); }
+.mc-diag .write-text, .mc-rec .write-text { line-height: var(--dx-lh, 0.23in); height: var(--dx-h, 0.69in); font-size: var(--dx-fs, 9pt); }
+.mc-diag .write-lbl, .mc-rec .write-lbl { height: var(--dx-lh, 0.23in); line-height: var(--dx-lh, 0.23in); font-size: var(--dx-fs, 9pt); }
+/* JJQR - END */
+/* JJQR - AI (2026-12-01) - why: a long certificate continues on page 2, 3 ... each a full sheet; a long "except" gets its own lines */
+.mc-plong { max-height: none; line-height: var(--dx-lh); font-size: var(--dx-fs); }
+.mc-plong .wl { height: var(--dx-lh); }
+.mc-purpose.mc-plong .write-text { max-height: none; line-height: var(--dx-lh); font-size: var(--dx-fs); }
+.mc-pageno {
+  position: absolute;
+  top: 2.36in;
+  left: var(--pad-l);
+  font-size: 8pt;
+  color: #555;
+  white-space: nowrap;
+}
+.form-mc + .form-mc { margin-top: 18px; }
+@media print {
+  .form.form-mc.mc-more { break-after: page; page-break-after: always; }
+}
 /* JJQR - END */
 """;
 
@@ -700,6 +717,29 @@ img { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exa
 }
 .form-lab .sig-name { font-size: 7.5pt; height: 0.17in; line-height: 0.17in; }
 .form-lab .sig-row { font-size: 7.5pt; height: 0.17in; margin: 0; line-height: 0.17in; }
+/* JJQR - AI (2026-12-01) - why: many other tests or a long diagnosis = closer lines, then page 2, 3 ... each a full sheet */
+.lab-flow {
+  position: absolute;
+  left: var(--pad-l);
+  right: var(--pad-r);
+}
+.lab-flow .lab-others-lbl, .lab-flow .lab-extra { font-size: 8.5pt; line-height: 0.16in; height: 0.16in; white-space: nowrap; }
+.lab-flow .lab-dxl { font-size: 7.5pt; line-height: 0.136in; height: 0.136in; white-space: nowrap; }
+.lab-half { display: inline-block; width: 50%; }
+.lab-gap { height: 0.05in; }
+.lab-pageno {
+  position: absolute;
+  left: 1.15in;
+  top: 2.66in;
+  font-size: 8pt;
+  color: #555;
+  white-space: nowrap;
+}
+.form-lab + .form-lab { margin-top: 18px; }
+@media print {
+  .form.form-lab.lab-more { break-after: page; page-break-after: always; }
+}
+/* JJQR - END */
 """ + "\n";
 
 }

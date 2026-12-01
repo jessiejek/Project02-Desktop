@@ -1558,6 +1558,13 @@ public partial class ConsultationPage : ContentPage
 
         //JJQR - AI (2026-11-27) - why: owner: "SO paragraph | List". Cell = label, "Print as" (Paragraph | List) right under it, then the plain box (Paragraph) or the List rows (Numbers | Bullets, 5+ rows, "+ Add line")
         var dxText = _mcDxDirty || !string.IsNullOrWhiteSpace(D.McDiagnosis) ? D.McDiagnosis : McDiagnosisDefault();
+        //JJQR - AI (2026-12-01) - why: an old saved certificate ("a; b; c") opens as the list too
+        if (ClinicNode.Core.Printing.MedCertPrintLayout.Get(D.BookingId) != ClinicNode.Core.Printing.DiagnosisLayout.Paragraph)
+        {
+            var fixedDx = ConsultRules.SplitConnectedDiagnoses(dxText, D.Diagnoses.Select(DxText));
+            if (fixedDx != dxText) { dxText = fixedDx; D.McDiagnosis = fixedDx; }
+        }
+        //JJQR - END
         SectionHost.Children.Add(ClinicTheme.Text("Diagnosis / Impressions", "FieldLabel"));
         //JJQR - AI (2026-11-27) - why: owner: "give me paragraph style diagnosis": + "Paragraph" (a plain multi-line box, printed exactly as typed, no List style). Not picked yet = read from the text; pinned on her first edit so typing "1)" or ";" never switches the box
         var dxLayout = ClinicNode.Core.Printing.MedCertPrintLayout.For(D.BookingId, dxText);
@@ -1578,10 +1585,26 @@ public partial class ConsultationPage : ContentPage
         else SectionHost.Children.Add(McDxRows(dxText));
         //JJQR - END
         //JJQR - END
-        var recs = AddEditor("Recommendations", D.McRecommendations);
-        recs.Placeholder = string.IsNullOrWhiteSpace(D.Plan) ? "Recommendations" : $"Recommendations (default: “{D.Plan}”)";
-        Bind(recs, v => D.McRecommendations = v);
-        SectionHost.Children.Add(new BoxView { HeightRequest = 0, Color = Colors.Transparent }); //JJQR - AI (2026-11-27) - why: keeps 3 children per cell so Recommendations stays beside Diagnosis //JJQR - END
+        //JJQR - AI (2026-12-01) - why: owner: "apila recommendation, bullets pod": label, "Print as" (Paragraph | List), then the box or the list, same as Diagnosis (3 children per cell)
+        SectionHost.Children.Add(ClinicTheme.Text("Recommendations", "FieldLabel"));
+        var recLayout = ClinicNode.Core.Printing.MedCertPrintLayout.ForRec(D.BookingId, D.McRecommendations);
+        SectionHost.Children.Add(McRecPrintAsRow(recLayout));
+        if (recLayout == ClinicNode.Core.Printing.DiagnosisLayout.Paragraph)
+        {
+            var recBookingId = D.BookingId;
+            var recs = new Editor { Text = D.McRecommendations, AutoSize = EditorAutoSizeOption.TextChanges, MinimumHeightRequest = 132 };
+            recs.Placeholder = string.IsNullOrWhiteSpace(D.Plan) ? "Recommendations" : $"Recommendations (default: “{D.Plan}”)";
+            SemanticProperties.SetDescription(recs, "Recommendations, paragraph (printed as typed)");
+            recs.TextChanged += (_, e) =>
+            {
+                // typing "1)" or emptying the box must not switch it
+                if (ClinicNode.Core.Printing.MedCertPrintLayout.GetRec(recBookingId) is null) ClinicNode.Core.Printing.MedCertPrintLayout.SetRec(recBookingId, recLayout);
+                D.McRecommendations = e.NewTextValue; Changed();
+            };
+            SectionHost.Children.Add(recs);
+        }
+        else SectionHost.Children.Add(McRecRows(D.McRecommendations));
+        //JJQR - END
         GroupColumns(gDx, 3, 2); //JJQR - AI (2026-11-27) - why: was (gDx, 2, 2); each cell is now label, box, and the "Print as" row (or a spacer) //JJQR - END
         Bind(AddEntry("Purpose exception (the “except ___” blank)", D.McPurposeException), v => D.McPurposeException = v);
 
@@ -1626,6 +1649,19 @@ public partial class ConsultationPage : ContentPage
             {
                 if (current == value) { ClinicNode.Core.Printing.MedCertPrintLayout.Set(bookingId, value); return; } //JJQR - AI (2026-11-27) - why: clicking the shown choice just pins it //JJQR - END
                 ClinicNode.Core.Printing.MedCertPrintLayout.Set(bookingId, value);
+                //JJQR - AI (2026-12-01) - why: picking List turns connected text ("a; b; c") into "1) a / 2) b / 3) c" right away, so the print matches the rows on screen (same as Recommendations)
+                if (value == ClinicNode.Core.Printing.DiagnosisLayout.Lines)
+                {
+                    var shown = _mcDxDirty || !string.IsNullOrWhiteSpace(D.McDiagnosis) ? D.McDiagnosis : McDiagnosisDefault();
+                    if (!string.IsNullOrWhiteSpace(shown))
+                    {
+                        D.McDiagnosis = ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisTextFromRows(
+                            ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisRowsFromText(shown), ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisIsBullets(shown));
+                        _mcDxDirty = true;
+                        Changed();
+                    }
+                }
+                //JJQR - END
                 _mcDxRows = null; _mcDxBullets = null; //JJQR - AI (2026-11-27) - why: the rows (and their list style) are rebuilt from the text (split, "N)" / "•" removed) //JJQR - END
                 ClinicNode.App.Controls.UiTurn.Next(RenderSection);
             };
@@ -1730,6 +1766,113 @@ public partial class ConsultationPage : ContentPage
     }
     //JJQR - END
 
+    //JJQR - AI (2026-12-01) - why: owner: "apila recommendation, bullets pod": the Recommendations list (empty = List + Bullets). Same rules as the Diagnosis list: saved as "• ..." / "1) ..." lines, style read back from the text,
+    // fresh controls on every render, every redraw on the next UI turn, no pop-ups.
+    List<string>? _mcRecRows;
+    int _mcRecFocusRow = -1;
+    bool? _mcRecBullets;
+
+    static View McSegRow(string caption, string speak, params (string Text, bool On, Action Pick)[] options)
+    {
+        var bar = new HorizontalStackLayout { Spacing = 2 };
+        foreach (var (text, on, pick) in options)
+        {
+            var b = new Button
+            {
+                Text = text, FontSize = 13, Padding = new Thickness(12, 4), MinimumHeightRequest = 30, CornerRadius = 6, BorderWidth = 0,
+                BackgroundColor = on ? ClinicTheme.Color("SurfaceContainerLowest") : Colors.Transparent,
+                TextColor = on ? ClinicTheme.Color("Primary") : ClinicTheme.Color("OnSurfaceVariant"),
+                FontAttributes = on ? FontAttributes.Bold : FontAttributes.None,
+            };
+            SemanticProperties.SetDescription(b, speak + " " + text + (on ? " (selected)" : ""));
+            b.Clicked += (_, _) => { if (!on) pick(); };
+            bar.Children.Add(b);
+        }
+        var seg = new Border
+        {
+            Stroke = ClinicTheme.Color("OutlineVariant"), StrokeThickness = 1, BackgroundColor = ClinicTheme.Color("SurfaceContainer"), Padding = new Thickness(3),
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
+            HorizontalOptions = LayoutOptions.Start, Content = bar,
+        };
+        var label = new Label { Text = caption, FontSize = 13, VerticalOptions = LayoutOptions.Center, TextColor = ClinicTheme.Color("OnSurfaceVariant") };
+        return new HorizontalStackLayout { Spacing = 8, Children = { label, seg } };
+    }
+
+    View McRecPrintAsRow(ClinicNode.Core.Printing.DiagnosisLayout current)
+    {
+        var bookingId = D.BookingId;
+        void Pick(ClinicNode.Core.Printing.DiagnosisLayout value)
+        {
+            ClinicNode.Core.Printing.MedCertPrintLayout.SetRec(bookingId, value);
+            _mcRecRows = null; _mcRecBullets = null;
+            // plain text turned into a list gets its bullets right away, so the print matches the rows
+            if (value == ClinicNode.Core.Printing.DiagnosisLayout.Lines && !string.IsNullOrWhiteSpace(D.McRecommendations))
+            {
+                D.McRecommendations = ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisTextFromRows(
+                    ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisRowsFromText(D.McRecommendations), ClinicNode.Core.Printing.ClinicFormsHtml.RecommendationIsBullets(D.McRecommendations));
+                Changed();
+            }
+            ClinicNode.App.Controls.UiTurn.Next(RenderSection);
+        }
+        return McSegRow("Print as", "Print recommendations as",
+            ("Paragraph", current == ClinicNode.Core.Printing.DiagnosisLayout.Paragraph, () => Pick(ClinicNode.Core.Printing.DiagnosisLayout.Paragraph)),
+            ("List", current == ClinicNode.Core.Printing.DiagnosisLayout.Lines, () => Pick(ClinicNode.Core.Printing.DiagnosisLayout.Lines)));
+    }
+
+    View McRecRows(string? text)
+    {
+        var bullets = _mcRecBullets ?? ClinicNode.Core.Printing.ClinicFormsHtml.RecommendationIsBullets(text);
+        if (_mcRecRows is null || ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisTextFromRows(_mcRecRows, bullets) != (text ?? "")) _mcRecRows = ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisRowsForEdit(text).ToList();
+        var rows = _mcRecRows;
+        var bookingId = D.BookingId;
+        void Save()
+        {
+            D.McRecommendations = ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisTextFromRows(rows, bullets);
+            ClinicNode.Core.Printing.MedCertPrintLayout.SetRec(bookingId, ClinicNode.Core.Printing.DiagnosisLayout.Lines); // pinned on the first edit
+            Changed();
+        }
+        void AddRow() { rows.Add(""); Save(); _mcRecFocusRow = rows.Count - 1; ClinicNode.App.Controls.UiTurn.Next(RenderSection); }
+        void SetStyle(bool value)
+        {
+            _mcRecBullets = value;
+            D.McRecommendations = ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisTextFromRows(rows, value); Changed();
+            ClinicNode.App.Controls.UiTurn.Next(RenderSection);
+        }
+        var list = new VerticalStackLayout { Spacing = 6 };
+        list.Children.Add(McSegRow("List style", "Recommendations list style", ("Numbers", !bullets, () => SetStyle(false)), ("Bullets", bullets, () => SetStyle(true))));
+        var entries = new List<Entry>();
+        for (var k = 0; k < rows.Count; k++)
+        {
+            var row = k;
+            var entry = new Entry
+            {
+                Text = rows[row], FontSize = 14, ClearButtonVisibility = ClearButtonVisibility.Never,
+                Placeholder = row == 0 ? (string.IsNullOrWhiteSpace(D.Plan) ? "Recommendation" : $"Recommendation (default: “{D.Plan}”)") : "",
+            };
+            SemanticProperties.SetDescription(entry, $"Recommendation {row + 1}");
+            entry.TextChanged += (_, e) => { rows[row] = e.NewTextValue ?? ""; Save(); };
+            entry.Completed += (_, _) => { if (row == rows.Count - 1) AddRow(); else entries[row + 1].Focus(); };
+            entries.Add(entry);
+            var mark = new Label { Text = bullets ? "•" : $"{row + 1}.", FontSize = bullets ? 18 : 14,
+                WidthRequest = 24, HorizontalTextAlignment = TextAlignment.Center, VerticalOptions = LayoutOptions.Center, TextColor = ClinicTheme.Color("OnSurfaceVariant") };
+            var line = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) } };
+            line.Add(mark, 0, 0);
+            line.Add(entry, 1, 0);
+            list.Children.Add(line);
+        }
+        var addLine = Btn("+ Add line", AddRow, "GhostButton");
+        addLine.HorizontalOptions = LayoutOptions.Start;
+        list.Children.Add(addLine);
+        if (_mcRecFocusRow >= 0 && _mcRecFocusRow < entries.Count)
+        {
+            var f = entries[_mcRecFocusRow];
+            _mcRecFocusRow = -1;
+            Dispatcher.Dispatch(() => f.Focus()); // once the new row is on screen
+        }
+        return list;
+    }
+    //JJQR - END
+
     async Task ApplyCertTemplateAsync(CertTemplateItem t)
     {
         var applyDx = !string.IsNullOrWhiteSpace(t.DiagnosisText) && ConsultRules.ShouldApplyTemplateDiagnosis(D.Diagnoses.Select(DxText), D.Assessment);
@@ -1799,7 +1942,11 @@ public partial class ConsultationPage : ContentPage
         var wasMissing = _patientAddressMissing;
         D.CertificateExists = true;
         if (!_mcDxDirty && string.IsNullOrWhiteSpace(D.McDiagnosis)) D.McDiagnosis = McDiagnosisDefault();
-        if (string.IsNullOrWhiteSpace(D.McRecommendations) && !string.IsNullOrWhiteSpace(D.Plan)) D.McRecommendations = D.Plan;
+        if (string.IsNullOrWhiteSpace(D.McRecommendations) && !string.IsNullOrWhiteSpace(D.Plan))
+        {
+            D.McRecommendations = D.Plan;
+            ClinicNode.Core.Printing.MedCertPrintLayout.ClearRec(D.BookingId); //JJQR - AI (2026-12-01) - why: an empty box prints the Plan, so the Plan's own text decides how (same as the web) //JJQR - END
+        }
         D.McComeBackOn ??= D.FollowUpMode == FollowUpMode.Dated ? D.FollowUpDate : null;
         FollowTotal(); // certificate issued: the fee page ticks it and the amount updates by itself
         var ok = await SaveAsync(goNext: false, silent: true);
@@ -1956,12 +2103,15 @@ public partial class ConsultationPage : ContentPage
         //JJQR - AI (21 Nov 2026) - UI pass vs web consultation2 - header prints: both show once there is an Rx or a lab order, each disabled when it has nothing to print; no cert/slip in the header
         var hasRx = D.Prescriptions.Any(l => !string.IsNullOrWhiteSpace(l.GenericName));
         var hasLabs = D.LabOrders.Any(l => !string.IsNullOrWhiteSpace(l.TestName));
-        PrintRxButton.IsVisible = PrintLabsButton.IsVisible = hasRx || hasLabs;
-        PrintRxButton.IsEnabled = hasRx;
-        PrintLabsButton.IsEnabled = hasLabs;
+        //JJQR - AI (2026-12-01) - why: owner: "if there is printable make it visible, if there is no printable make it noticeable that there is none": all three are always there; solid teal = something to print, grey "No ..." = nothing (a click says so)
+        PrintState(PrintRxButton, hasRx, "Print prescription", "No prescription");
+        PrintState(PrintLabsButton, hasLabs, "Print lab orders", "No lab orders");
+        //JJQR - END
         //JJQR - AI (Nov 21, 2026) - "Print medical certificate" is always at the top while a certificate is relevant: on the certificate step, or once one exists
-        PrintCertButton.IsVisible = _section == 7 || D.CertificateExists;
-        PrintCertButton.Text = D.CertificateExists ? "Print medical certificate" : "Issue & print certificate";
+        //JJQR - AI (2026-12-01) - why: owner: "if there is printable make it visible, if there is no printable make it noticeable that there is none" (on the certificate step it stays "Issue & print certificate")
+        var canIssue = _section == 7 && _mode != "view";
+        PrintState(PrintCertButton, D.CertificateExists || canIssue, D.CertificateExists ? "Print medical certificate" : "Issue & print certificate", "No medical certificate");
+        //JJQR - END
         PrintSlipButton.IsVisible = false;
         SaveCertButton.IsVisible = _section == 7 && _mode != "view"; //JJQR - AI (Nov 21, 2026) - "Save without printing" lives in the top bar next to Issue & print //JJQR - END
         //JJQR - END
@@ -2443,13 +2593,37 @@ public partial class ConsultationPage : ContentPage
     }
 
     // ---------- print (IPrinter only) ----------
-    async void OnPrintRx(object? sender, EventArgs e) => await PrintAsync("Print Prescription", id => _printDocs.PrescriptionAsync(id));
-    async void OnPrintLabs(object? sender, EventArgs e) => await PrintAsync("Print Lab Orders", id => _printDocs.LabRequestAsync(id));
+    //JJQR - AI (2026-12-01) - why: owner: "if there is printable make it visible, if there is no printable make it noticeable that there is none": solid teal with a white printer, or grey with no printer. Colours are set here (not IsEnabled) because Windows paints disabled buttons its own way.
+    static void PrintState(Button b, bool has, string on, string none)
+    {
+        var text = has ? on : none;
+        b.IsVisible = true;
+        if (b.Text == text && b.ClassId == (has ? "has" : "none")) return; // called on every keystroke: touch the button only when it changes
+        b.ClassId = has ? "has" : "none";
+        b.Text = text;
+        b.BackgroundColor = ClinicTheme.Color(has ? "Primary" : "StatusNeutralSurface");
+        b.TextColor = ClinicTheme.Color(has ? "OnPrimary" : "StatusNeutral");
+        b.BorderColor = ClinicTheme.Color(has ? "Primary" : "OutlineVariant");
+        b.ImageSource = has ? ClinicIcons.FontImage("print", ClinicIcons.SizeSm, ClinicTheme.Color("OnPrimary")) : null;
+        SemanticProperties.SetDescription(b, has ? on : none + ", nothing to print");
+    }
+
+    bool NothingToPrint(Button b, string what)
+    {
+        if (b.ClassId != "none") return false;
+        ShowToast($"Nothing to print: this visit has no {what}.", null, ++_noticeSeq);
+        return true;
+    }
+    //JJQR - END
+
+    async void OnPrintRx(object? sender, EventArgs e) { if (!(sender is Button b && NothingToPrint(b, "prescription"))) await PrintAsync("Print Prescription", id => _printDocs.PrescriptionAsync(id)); }
+    async void OnPrintLabs(object? sender, EventArgs e) { if (!(sender is Button b && NothingToPrint(b, "lab orders"))) await PrintAsync("Print Lab Orders", id => _printDocs.LabRequestAsync(id)); }
     void OnSaveCert(object? sender, EventArgs e) => ConfirmCertificate(print: false); //JJQR - AI (Nov 21, 2026) //JJQR - END
 
     //JJQR - AI (Nov 21, 2026) - one button: prints the certificate, or issues it first when there is none yet
     async void OnPrintCert(object? sender, EventArgs e)
     {
+        if (sender is Button none && NothingToPrint(none, "medical certificate")) return; //JJQR - AI (2026-12-01) //JJQR - END
         if (!D.CertificateExists) { ConfirmCertificate(print: true); return; }
         //JJQR - AI (Nov 22, 2026) - the screen said "issued" but the saved copy had no certificate ("No medical certificate has been issued"): save the visit again first so they match //JJQR - END
         await PrintAsync("Print Certificate", id => _printDocs.MedicalCertificateAsync(id), forceSave: true);

@@ -76,7 +76,28 @@ mc({ ...mcBase, diagnosis: "  1) URTI   2) AGE\r\n\n\n\nRule out   dengue.  \n",
 mc({ ...mcBase, diagnosis: DX_PARA + " " + DX_PARA, diagnosisLayout: "paragraph" });
 mc({ ...mcBase, diagnosis: DX_PARA.repeat(5), diagnosisLayout: "paragraph" });
 mc({ ...mcBase, diagnosis: "", diagnosisLayout: "paragraph" });
+// JJQR - AI (2026-12-01) - Recommendations as bullets / numbers / paragraph (picked and read from the text), a long one, and none
+mc({ ...mcBase, diagnosis: "1) URTI", recommendations: "• Rest for 2 days\n• Increase oral fluids <3L> & ORS\n• Follow up" });
+mc({ ...mcBase, diagnosis: "1) URTI", recommendations: "1) Rest;2) Fluids 3) Follow up" });
+mc({ ...mcBase, diagnosis: "1) URTI", recommendations: "1) Rest; 2) Fluids", recommendationsLayout: "paragraph" });
+mc({ ...mcBase, diagnosis: "1) URTI", recommendations: "Rest; fluids", recommendationsLayout: "lines" });
+mc({ ...mcBase, diagnosis: "", recommendations: DX_PARA + " " + DX_PARA });
+mc({ ...mcBase, diagnosis: "", recommendations: "" });
 // JJQR - END
+// JJQR - END
+// JJQR - END
+// JJQR - AI (2026-12-01) - page 2, 3 ...: 5 + 5 lines on one sheet, long lists, long paragraphs, a long address, a long "except", a word longer than a line; lab "Others" 3 / 8 / 15 / 40 and a long Dx
+const many = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1)).join("\n");
+mc({ ...mcBase, diagnosis: many(5, (i) => i + ") Item"), recommendations: many(5, (i) => "• Item " + i) });
+mc({ ...mcBase, diagnosis: many(12, (i) => i + ") Diagnosis " + i), recommendations: many(12, (i) => "• Recommendation " + i) });
+mc({ ...mcBase, diagnosis: many(9, (i) => i + ") Diagnosis " + i), recommendations: many(6, (i) => "• Recommendation " + i) });
+mc({ ...mcBase, diagnosis: DX_PARA.repeat(6), diagnosisLayout: "paragraph", recommendations: DX_PARA.repeat(5), purposeException: "legal proceedings ".repeat(16) });
+mc({ ...mcBase, address: "Purok 5, Sitio Very Long Name, Barangay Somewhere Far, Lapu-Lapu City, Cebu, Philippines 6015", examinedAt: "Grace Medical Clinic, 3ML Quezon National Highway, Buaya", diagnosis: "1) A\n2) B", recommendations: "Rest" });
+mc({ ...mcBase, address: "Purok 5, Sitio Very Long Name, Barangay Somewhere Far, Lapu-Lapu City", diagnosis: many(4, (i) => i + ") A"), purposeException: "legal proceedings ".repeat(9) });
+mc({ ...mcBase, diagnosis: "x".repeat(400), recommendations: "", purposeException: "legal proceedings ".repeat(40) });
+const extra = (n) => ["CBC", ...Array.from({ length: n }, (_, i) => "Special extra <test> " + (i + 1))];
+for (const n of [2, 3, 8, 15, 40]) lab({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "December 1, 2026", tests: extra(n), diagnoses: ["Acute URTI"], clinicalNotes: "" });
+lab({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "December 1, 2026", tests: ["CBC", "A very long special test name that does not fit in half of the writing width of the form", "x".repeat(150)], diagnoses: Array.from({ length: 60 }, (_, i) => "Diagnosis number " + (i + 1)), clinicalNotes: "Notes. ".repeat(20) });
 // JJQR - END
 lab({ origin: ORIGIN, pageSize: "148mm 210mm", doctor, patient, age: "34", date: "November 21, 2026", tests: ["CBC", "Urine test", "Lipid panel", "Serum creatinine", "Dengue NS1", "ECG", "HbA1c", "Chest X-ray PA"], diagnoses: ["J06.9 — Acute URTI", "E11"], clinicalNotes: "  r/o dengue  " });
 lab({ origin: "", pageSize: "148mm 210mm", doctor: doctorLong, patient: patientF, age: "", date: "", tests: ["FBS", "sgpt", "BUA"] });

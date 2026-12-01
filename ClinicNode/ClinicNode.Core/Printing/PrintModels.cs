@@ -50,7 +50,8 @@ public sealed record MedCertHtmlOptions(
     string Recommendations,
     string PurposeException,
     string ComeBackOn,
-    bool DiagnosisParagraph = false); //JJQR - AI (2026-11-27) - why: "Print as: Paragraph" (web diagnosisLayout "paragraph"): her text as typed //JJQR - END
+    bool DiagnosisParagraph = false, //JJQR - AI (2026-11-27) - why: "Print as: Paragraph" (web diagnosisLayout "paragraph"): her text as typed //JJQR - END
+    bool? RecommendationsParagraph = null); //JJQR - AI (2026-12-01) - why: "Print as" under Recommendations; null = read from the text //JJQR - END
 
 /// <summary>Inputs of <c>buildLabRequestHtml</c> (LabHtmlOpts).</summary>
 public sealed record LabHtmlOptions(
@@ -78,6 +79,7 @@ public sealed record MedCertData
     public string? Recommendations { get; init; }
     public string? PurposeException { get; init; }
     public string? ComeBackOn { get; init; }
+    public bool? RecommendationsParagraph { get; init; } //JJQR - AI (2026-12-01) - why: "Print as" under Recommendations; null = read from the text; not stored //JJQR - END
     public bool DiagnosisParagraph { get; init; } //JJQR - AI (2026-11-27) - why: "Print as: Paragraph" (else List); the choice for this print, not stored in the database //JJQR - END
 }
 

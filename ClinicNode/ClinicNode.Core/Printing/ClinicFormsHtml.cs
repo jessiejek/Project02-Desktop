@@ -63,8 +63,6 @@ public static class ClinicFormsHtml
 
     static string Asset(string origin, string file) => E(origin) + "/forms/" + file;
 
-    static string Flat(string? v) => E(Regex.Replace(v ?? "", @"\s+", " ").Trim());
-
     internal static string RxMcSigName(PrintDoctor doctor)
     {
         var n = (doctor.FullName ?? "").Trim();
@@ -139,10 +137,6 @@ public static class ClinicFormsHtml
     public static string BuildMedicalCertificateHtml(MedCertHtmlOptions opts)
     {
         var exceptionText = opts.PurposeException.Trim();
-        var purposeBlock = exceptionText.Length > 0
-            ? "<div class=\"mc-purpose\"><div class=\"write-lines\"><div class=\"wl\"></div><div class=\"wl\"></div><div class=\"wl\"></div></div>" +
-              "<div class=\"write-text\">" + E(exceptionText) + "</div></div>"
-            : "";
         var css = FormsCss.ShellCss(opts.PageSize, "148mm", "210mm") + FormsCss.A5LetterheadCss("1.62in") + FormsCss.MedicalCertificateCss();
         //JJQR - AI (Nov 21, 2026) - the form is a pre-printed A5 sheet with every line pinned at a fixed height. A long address used to wrap onto the next pinned line and overprint it.
         // Now a field that needs a second row pushes every line below it down by one row (0.16 in); a value that would need three rows is shrunk to fit two.
@@ -170,10 +164,17 @@ public static class ClinicFormsHtml
         }
         //JJQR - END
 
+        //JJQR - AI (2026-12-01) - why: one full sheet per page (header, patient lines, footer), see McSheets
+        var (sheets, purpose) = McSheets(opts, (rowsRes + rowsExam) * 160, exceptionText);
+        var sb = new StringBuilder("<style>" + css + "</style>");
+        for (var p = 0; p < sheets.Count; p++)
+        {
+        var sheet = sheets[p];
         var inner =
             LetterheadHtml(opts.Origin) +
             "<div class=\"rule-double\"></div>" +
             "<div class=\"mc-title\">MEDICAL CERTIFICATE</div>" +
+            (sheets.Count > 1 ? "<div class=\"mc-pageno\">Page " + (p + 1) + " of " + sheets.Count + "</div>" : "") +
             "<div class=\"mc-date\">Date: <span class=\"u\">" + E(opts.IssueDate) + "</span></div>" +
             "<div class=\"mc-to\">To whom it may concern,</div>" +
             "<div class=\"mc-certify ln\"><span>This is to certify that " +
@@ -183,21 +184,20 @@ public static class ClinicFormsHtml
             "<div class=\"mc-exam ln\"><span>has been examined in</span><span class=\"u grow\">" + E(opts.ExaminedAt) + "</span></div>" +
             "<div class=\"mc-on ln\"><span>on</span><span class=\"u on-u\">" + E(opts.ExamFrom) +
             "</span><span>until</span><span class=\"u grow\">" + E(opts.ExamTo) + "</span><span>.</span></div>" +
-            DiagnosisBlock(opts.Diagnosis, opts.DiagnosisParagraph ? DiagnosisLayout.Paragraph : DiagnosisLayout.Lines) + //JJQR - AI (2026-11-27) - why: owner: "SO paragraph | List" ("One line" removed) //JJQR - END
-            //JJQR - AI (2026-11-27) - why: one diagnosis per ruled line (was Flat(opts.Diagnosis), which ran "1) ...;2) ..." together) //JJQR - END
-            "<div class=\"write mc-rec\"><div class=\"write-lines\"><div class=\"wl\"></div><div class=\"wl\"></div><div class=\"wl\"></div></div>" +
-            "<div class=\"write-text\">" +
-            "<span class=\"write-lbl\">Recommendations:</span>" + Flat(opts.Recommendations) +
-            "</div></div>" +
-            "<div class=\"mc-disc\">" +
+            sheet.Dx +
+            sheet.Rec +
+            "<div class=\"mc-disc\"" + (sheet.DiscTop is { } discTop ? " style=\"top:" + DxInches(discTop) + "\"" : "") + ">" +
             "<div class=\"mc-boiler\">This certificate is issued upon the request for whatever purpose it may serve except</div>" +
-            purposeBlock +
+            purpose +
             "<div class=\"mc-boiler2\">and may not be used for medico-legal purposes.</div>" +
             "</div>" +
             "<div class=\"mc-back\"><div>Please come back on:</div><span class=\"u back-u\">" + E(opts.ComeBackOn) + "</span></div>" +
             "<div class=\"mc-sig\">" + SignatureBlock(opts.Doctor) + "</div>";
 
-        return "<style>" + css + "</style><div class=\"form form-mc\">" + inner + "</div>";
+        sb.Append("<div class=\"form form-mc" + (p < sheets.Count - 1 ? " mc-more" : "") + "\">" + inner + "</div>");
+        }
+        return sb.ToString();
+        //JJQR - END
     }
 
     static string SlotSpan(string label, string kind)
@@ -406,10 +406,10 @@ public static class ClinicFormsHtml
     static readonly Regex DxMarker = new(@"(^|[ \t,])(?:([0-9]{1,2})[.)](?=[ \t]*[A-Za-z])|•(?=[ \t]*\S))", Js); //JJQR - AI (2026-11-27) - why: "Bullets •" list style: a "•" starts a new line too //JJQR - END
     const int DxLines = 3; // ruled lines printed on the pad
     const int DxLh = 230; // their spacing, thousandths of an inch (0.23in)
-    const int DxSpace = 910; // 4.17in (top of the block) down to 5.08in (just above Recommendations at 5.10in)
+    const string DxLabel = "Diagnosis/ Impressions";
+    const string RecLabel = "Recommendations";
     const long DxW = 3352320; // 4.80in writing width (A5 less the 0.50in / 0.53in margins) in 1/10000 pt, less 3% spare
     const int DxSize = 90; // 9pt
-    const long DxLbl = 57600; // the label's 0.08in right padding, 1/10000 pt
 
     public static IReadOnlyList<string> SplitDiagnosisLines(string? text)
     {
@@ -448,6 +448,18 @@ public static class ClinicFormsHtml
             if (t.Length > 0) return t[0] == '•';
         }
         return false;
+    }
+    //JJQR - END
+
+    //JJQR - AI (2026-12-01) - why: owner: "bullets pod" for Recommendations: bullets unless the text is already numbered ("1) ..."). Same as the web's recommendationStyleFromText.
+    public static bool RecommendationIsBullets(string? text)
+    {
+        foreach (var line in Regex.Split(text ?? "", @"\r\n|\r|\n", Js))
+        {
+            var t = line.Trim();
+            if (t.Length > 0) return t[0] == '•' || !DxLead.IsMatch(t);
+        }
+        return true;
     }
     //JJQR - END
 
@@ -511,68 +523,136 @@ public static class ClinicFormsHtml
     }
     //JJQR - END
 
-    static int DxWrapLines(string text, long firstAvail, long avail)
+    /// <summary>Greedy word wrap; a word longer than the line is chopped. Never returns an empty list. Exact port of print-forms-html.ts wrapText.</summary>
+    static List<string> WrapText(string text, long avail, int size10)
     {
-        var words = text.Split(' ');
-        var space = RxTextW(" ", false, DxSize);
-        var lines = 1;
-        var room = firstAvail;
-        long cur = 0;
-        var any = false;
-        foreach (var word in words)
+        var space = RxTextW(" ", false, size10);
+        var outList = new List<string>();
+        var cur = "";
+        long curW = 0;
+        foreach (var part in text.Split(' '))
         {
-            if (word.Length == 0) continue;
-            var w = RxTextW(word, false, DxSize);
-            if (!any)
+            if (part.Length == 0) continue;
+            var word = part;
+            var w = RxTextW(word, false, size10);
+            if (cur.Length > 0 && curW + space + w <= avail)
             {
-                cur = w;
-                any = true;
+                cur += " " + word;
+                curW += space + w;
+                continue;
             }
-            else if (cur + space + w <= room)
+            if (cur.Length > 0) outList.Add(cur);
+            while (w > avail && word.Length > 1)
             {
-                cur += space + w;
+                var n = 1;
+                while (n < word.Length && RxTextW(word[..(n + 1)], false, size10) <= avail) n++;
+                outList.Add(word[..n]);
+                word = word[n..];
+                w = RxTextW(word, false, size10);
             }
-            else
-            {
-                lines++;
-                room = avail;
-                cur = w;
-            }
-            while (cur > room)
-            {
-                lines++;
-                cur -= room;
-                room = avail;
-            }
+            cur = word;
+            curW = w;
         }
-        return lines;
+        if (cur.Length > 0 || outList.Count == 0) outList.Add(cur);
+        return outList;
     }
 
     static string DxInches(int mils) => (mils / 1000) + "." + (mils % 1000).ToString("000", CultureInfo.InvariantCulture) + "in";
 
-    static string DiagnosisBlock(string? text, DiagnosisLayout layout)
+    static IReadOnlyList<string> WriteItems(string? text, DiagnosisLayout layout) =>
+        layout == DiagnosisLayout.Paragraph ? DiagnosisParagraphLines(text) : SplitDiagnosisLines(text);
+
+    static string WriteVars(int lh, int n) =>
+        "--dx-lh:" + DxInches(lh) + ";--dx-h:" + DxInches(lh * n) + ";--dx-fs:" + (lh >= 170 ? "9pt" : lh >= 140 ? "8pt" : lh >= 115 ? "7pt" : "6pt");
+
+    //JJQR - AI (2026-12-01) - why: owner: "1 line after sa DIAGNOSIS ug recommendation ang input": the label has the first ruled line to itself and the text starts on the next one; same block for Diagnosis and Recommendations. Exact port of print-forms-html.ts writeBlock.
+    static string WriteBlock(string cls, string label, int n, string style, IEnumerable<string> lines)
     {
-        var split = layout == DiagnosisLayout.Paragraph ? DiagnosisParagraphLines(text) : SplitDiagnosisLines(text); //JJQR - AI (2026-11-27) - why: "Paragraph": her own lines, wrapped like sentences //JJQR - END
-        var items = split; //JJQR - AI (2026-11-27) - why: "One line" (joined with "; ") removed //JJQR - END
-        var lines = 0;
-        var first = DxW - RxTextW("Diagnosis/ Impressions:", false, DxSize) - DxLbl;
-        for (var i = 0; i < items.Count; i++) lines += DxWrapLines(items[i], i == 0 ? first : DxW, DxW);
-        var n = lines > DxLines ? lines : DxLines;
-        var style = "";
-        if (n > DxLines)
-        {
-            var fit = DxSpace / n;
-            var lh = fit < DxLh ? fit : DxLh;
-            var fs = lh >= 170 ? "9pt" : lh >= 140 ? "8pt" : lh >= 115 ? "7pt" : "6pt";
-            style = " style=\"--dx-lh:" + DxInches(lh) + ";--dx-h:" + DxInches(lh * n) + ";--dx-fs:" + fs + "\"";
-        }
         var rules = new StringBuilder();
         for (var i = 0; i < n; i++) rules.Append("<div class=\"wl\"></div>");
-        return "<div class=\"write mc-diag\"" + style + "><div class=\"write-lines\">" + rules + "</div>" +
+        var body = string.Join("<br>", lines.Select(E));
+        return "<div class=\"write " + cls + "\"" + (style.Length > 0 ? " style=\"" + style + "\"" : "") + "><div class=\"write-lines\">" + rules + "</div>" +
             "<div class=\"write-text\">" +
-            "<span class=\"write-lbl\">Diagnosis/ Impressions:</span>" +
-            string.Join("<br>", items.Select(E)) +
+            "<span class=\"write-lbl\">" + label + "</span>" +
+            (lines.Any() ? "<br>" + body : "") +
             "</div></div>";
+    }
+    //JJQR - END
+
+    //JJQR - AI (2026-12-01) - why: owner: "check page 2 of all pdfs": a long certificate squashed its lines into each other and cut a long "except". Short ones print exactly as before.
+    // More lines first use the empty space above "Please come back on" (9pt, then 8pt); what still does not fit continues on page 2, 3 ... each a full certificate
+    // (letterhead, patient lines, signature, "Page 1 of 2"). Thousandths of an inch. Exact port of print-forms-html.ts mcSheets (golden tests).
+    sealed record McSheet(string Dx, string Rec, int? DiscTop);
+
+    static (List<McSheet> Sheets, string Purpose) McSheets(MedCertHtmlOptions opts, int shift, string exceptionText)
+    {
+        var dxItems = WriteItems(opts.Diagnosis, opts.DiagnosisParagraph ? DiagnosisLayout.Paragraph : DiagnosisLayout.Lines);
+        var recItems = WriteItems(opts.Recommendations,
+            opts.RecommendationsParagraph is { } recPara ? (recPara ? DiagnosisLayout.Paragraph : DiagnosisLayout.Lines) : DiagnosisLayoutFromText(opts.Recommendations));
+        var dx = dxItems.SelectMany(x => WrapText(x, DxW, DxSize)).ToList();
+        var rec = recItems.SelectMany(x => WrapText(x, DxW, DxSize)).ToList();
+        var nd = Math.Max(DxLines, 1 + dx.Count);
+        var nr = Math.Max(DxLines, 1 + rec.Count);
+
+        var p = exceptionText.Length > 0 ? WrapText(Regex.Replace(exceptionText, @"\s+", " "), DxW, DxSize).Count : 0;
+        var pLong = p > DxLines;
+        var pLh = pLong ? Math.Max(100, Math.Min(DxLh, 1200 / p)) : DxLh;
+        var pRules = string.Concat(Enumerable.Repeat("<div class=\"wl\"></div>", pLong ? p : DxLines));
+        var purpose = exceptionText.Length > 0
+            ? "<div class=\"mc-purpose" + (pLong ? " mc-plong\" style=\"" + WriteVars(pLh, p) : "") + "\"><div class=\"write-lines\">" + pRules + "</div>" +
+              "<div class=\"write-text\">" + E(exceptionText) + "</div></div>"
+            : "";
+
+        var discH = 400 + p * pLh; // the sentence above, the "except" lines, the sentence below
+        var top = 4170 + shift;
+        var discMax = 7200 - discH; // just above "Please come back on" (7.27in)
+        if (nd == DxLines && nr == DxLines && !pLong && 5900 + shift <= discMax + 70)
+            return ([new McSheet(WriteBlock("mc-diag", DxLabel + ":", nd, "", dxItems), WriteBlock("mc-rec", RecLabel + ":", nr, "", recItems), null)], purpose);
+
+        var avail = discMax - top;
+        int DiscTop(int end) => Math.Min(discMax, Math.Max(5900 + shift, end + 110));
+        static int Floor(int a, int b) => (int)Math.Floor((double)a / b);
+        var lh = Math.Min(DxLh, Floor(avail - 280, nd + nr));
+        if (lh >= 140)
+        {
+            var gap = 170 + Math.Min(70, avail - 280 - lh * (nd + nr));
+            var recTop = top + lh * nd + gap;
+            return ([new McSheet(
+                WriteBlock("mc-diag", DxLabel + ":", nd, "top:" + DxInches(top) + ";" + WriteVars(lh, nd), dxItems),
+                WriteBlock("mc-rec", RecLabel + ":", nr, "top:" + DxInches(recTop) + ";" + WriteVars(lh, nr), recItems),
+                DiscTop(recTop + lh * nr))], purpose);
+        }
+
+        const int pageLh = 170;
+        var cap = Math.Max(4, Floor(avail - 280, pageLh)); // lines per page, labels included
+        var sheets = new List<McSheet>();
+        int di = 0, ri = 0;
+        var recStarted = false;
+        while (true)
+        {
+            var room = cap;
+            var at = top;
+            string sDx = "", sRec = "";
+            if (sheets.Count == 0 || di < dx.Count)
+            {
+                var take = Math.Min(dx.Count - di, room - 1);
+                sDx = WriteBlock("mc-diag", DxLabel + (sheets.Count > 0 ? " (continued):" : ":"), 1 + take, "top:" + DxInches(at) + ";" + WriteVars(pageLh, 1 + take), dx.Skip(di).Take(take).ToList());
+                di += take;
+                room -= 1 + take;
+                at += pageLh * (1 + take) + 170;
+            }
+            if (di >= dx.Count && (!recStarted || ri < rec.Count) && room >= (rec.Count > 0 ? 2 : 1))
+            {
+                var take = Math.Min(rec.Count - ri, room - 1);
+                sRec = WriteBlock("mc-rec", RecLabel + (recStarted ? " (continued):" : ":"), 1 + take, "top:" + DxInches(at) + ";" + WriteVars(pageLh, 1 + take), rec.Skip(ri).Take(take).ToList());
+                ri += take;
+                recStarted = true;
+                at += pageLh * (1 + take) + 170;
+            }
+            sheets.Add(new McSheet(sDx, sRec, DiscTop(at - 170)));
+            if (di >= dx.Count && recStarted && ri >= rec.Count) break;
+        }
+        return (sheets, purpose);
     }
     //JJQR - END
 
@@ -728,6 +808,83 @@ public static class ClinicFormsHtml
         return "<div class=\"lab-item lab-c" + c + "\" style=\"top:" + top + "\"><span class=\"lab-blank\">" + tick + "___</span><span class=\"lab-name\">" + E(name) + "</span></div>";
     }
 
+    //JJQR - AI (2026-12-01) - why: owner: "check page 2 of all pdfs": with 3 or more "Others" the tests ran over the Dx, the cartoon and off the sheet (some were not printed at all), and a long Dx ran over the signature.
+    // Up to 2 short "Others" and 3 Dx lines print exactly as before. More than that: closer lines above the cartoon (two columns when short), then page 2, 3 ... each a full sheet
+    // (letterhead, patient lines, signature, "Page 1 of 2"). Thousandths of an inch. Exact port of print-forms-html.ts labSheets (golden tests).
+    const long LabW = 3371177; // 4.827in between the margins, in 1/10000 pt, less 3% spare
+    const int LabXLh = 160; // one "Others" line
+    const int LabDLh = 136; // one Dx line
+    const int LabFirst = 1080; // 5.85in (below the checklist) down to 6.93in (above the cartoon)
+    const int LabNext = 3950; // 2.95in down to 6.90in on a continuation sheet
+
+    static string LabDxLine(string line) =>
+        "<div class=\"lab-dxl\">" + (line.StartsWith("Dx: ", StringComparison.Ordinal) ? "<span class=\"lab-dx-lbl\">Dx:</span> " + E(line[4..]) : E(line)) + "</div>";
+
+    static List<string> LabSheets(IReadOnlyList<string> extras, string dxText)
+    {
+        static string Squeeze(string s) => Regex.Replace(s, @"\s+", " ").Trim();
+        var xs = extras.SelectMany(x => WrapText(Squeeze(x), LabW, 85)).ToList();
+        var ds = dxText.Length > 0 ? WrapText(Squeeze("Dx: " + dxText), LabW, 75) : [];
+
+        if (xs.Count <= 2 && xs.Count == extras.Count && ds.Count <= 3)
+        {
+            var one = "";
+            if (extras.Count > 0)
+                one += "<div class=\"lab-others\"><div class=\"lab-others-lbl\">Others:</div>" + string.Concat(extras.Select(x => "<div class=\"lab-extra\">" + E(x) + "</div>")) + "</div>";
+            if (dxText.Length > 0) one += "<div class=\"lab-dx\"><span class=\"lab-dx-lbl\">Dx:</span> " + E(dxText) + "</div>";
+            return [one];
+        }
+
+        // two columns when every test fits in half the width, so about 10 fit on the first sheet
+        var half = xs.Count == extras.Count && xs.All(x => RxTextW(x, false, 85) <= LabW / 2 - 100000);
+        var rows = new List<string>();
+        for (var i = 0; i < xs.Count; i += half ? 2 : 1)
+            rows.Add(half
+                ? "<div class=\"lab-extra\"><span class=\"lab-half\">" + E(xs[i]) + "</span>" + (i + 1 < xs.Count ? "<span class=\"lab-half\">" + E(xs[i + 1]) + "</span>" : "") + "</div>"
+                : "<div class=\"lab-extra\">" + E(xs[i]) + "</div>");
+
+        var sheets = new List<string>();
+        int xi = 0, di = 0;
+        while (true)
+        {
+            var first = sheets.Count == 0;
+            var room = first ? LabFirst : LabNext;
+            var html = new StringBuilder("<div class=\"lab-flow\" style=\"top:" + (first ? "5.850in" : "2.950in") + "\">");
+            if (xi < rows.Count)
+            {
+                html.Append("<div class=\"lab-others-lbl\">Others" + (xi > 0 ? " (continued)" : "") + ":</div>");
+                room -= LabXLh;
+                while (xi < rows.Count && room >= LabXLh)
+                {
+                    html.Append(rows[xi]);
+                    xi++;
+                    room -= LabXLh;
+                }
+                html.Append("<div class=\"lab-gap\"></div>");
+                room -= 50;
+            }
+            // a continued Dx also needs a line for its own label; a fresh sheet always has room
+            if (xi >= rows.Count && di < ds.Count && room >= LabDLh * Math.Min(2, ds.Count - di))
+            {
+                if (di > 0)
+                {
+                    html.Append("<div class=\"lab-dxl\"><span class=\"lab-dx-lbl\">Dx (continued):</span></div>");
+                    room -= LabDLh;
+                }
+                while (di < ds.Count && room >= LabDLh)
+                {
+                    html.Append(LabDxLine(ds[di]));
+                    di++;
+                    room -= LabDLh;
+                }
+            }
+            sheets.Add(html + "</div>");
+            if (xi >= rows.Count && di >= ds.Count) break;
+        }
+        return sheets;
+    }
+    //JJQR - END
+
     //JJQR - AI (Nov 24, 2026) - owner: the lab request is re-laid out on the SAME A5 sheet as the prescription and the medical certificate (same letterhead, same patient lines, same signature block). Mirrors the web builder.
     public static string BuildLabRequestHtml(LabHtmlOptions opts)
     {
@@ -743,19 +900,17 @@ public static class ClinicFormsHtml
             return LabItemHtml(name, chk.Contains(name), col, LabTop(295 + row * step));
         }));
 
-        var extras = extrasList.Count > 0
-            ? "<div class=\"lab-others\"><div class=\"lab-others-lbl\">Others:</div>" + string.Concat(extrasList.Select(x => "<div class=\"lab-extra\">" + E(x) + "</div>")) + "</div>"
-            : "";
-
         var dxBits = new List<string>();
         if (opts.Diagnoses is { Count: > 0 }) dxBits.Add(string.Join("; ", opts.Diagnoses));
         if (!string.IsNullOrWhiteSpace(opts.ClinicalNotes) && opts.ClinicalNotes.Trim().Length > 0) dxBits.Add(opts.ClinicalNotes.Trim());
-        var dx = dxBits.Count > 0
-            ? "<div class=\"lab-dx\"><span class=\"lab-dx-lbl\">Dx:</span> " + E(string.Join(" — ", dxBits)) + "</div>"
-            : "";
+        var sheets = LabSheets(extrasList, string.Join(" — ", dxBits));
 
         var css = FormsCss.ShellCss(opts.PageSize, "148mm", "210mm") + FormsCss.A5LetterheadCss("1.58in") + FormsCss.LabRequestCss();
 
+        //JJQR - AI (2026-12-01) - why: one full sheet per page, see LabSheets
+        var sb = new StringBuilder("<style>" + css + "</style>");
+        for (var p = 0; p < sheets.Count; p++)
+        {
         var inner =
             LetterheadHtml(opts.Origin) +
             "<div class=\"rule-double\"></div>" +
@@ -765,13 +920,16 @@ public static class ClinicFormsHtml
             "<div class=\"rx-addr\"><span>Address:</span><span class=\"u grow\">" + E(opts.Patient.Address) + "</span></div>" +
             "<div class=\"rx-date\"><span>Date:</span><span class=\"u date\">" + E(opts.Date) + "</span></div>" +
             "<div class=\"lab-rx\">R<span class=\"lab-rx-x\">x</span></div>" +
-            "<div class=\"lab-list\">" + list + "</div>" +
-            extras +
-            dx +
+            (sheets.Count > 1 ? "<div class=\"lab-pageno\">Page " + (p + 1) + " of " + sheets.Count + "</div>" : "") +
+            (p == 0 ? "<div class=\"lab-list\">" + list + "</div>" : "") +
+            sheets[p] +
             "<img class=\"lab-cartoon\" src=\"" + Asset(opts.Origin, "cartoon.png") + "\" alt=\"\" />" +
             "<div class=\"rx-sig-block\">" + SignatureBlock(opts.Doctor) + "</div>";
 
-        return "<style>" + css + "</style><div class=\"form form-lab\">" + inner + "</div>";
+        sb.Append("<div class=\"form form-lab" + (p < sheets.Count - 1 ? " lab-more" : "") + "\">" + inner + "</div>");
+        }
+        return sb.ToString();
+        //JJQR - END
     }
     //JJQR - END
 }

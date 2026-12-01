@@ -107,6 +107,16 @@ public sealed class ClinicFormsPrintDocumentFactory : IPrintDocumentFactory
             : await db.MedicalCertificates.AsNoTracking().SingleOrDefaultAsync(x => x.ConsultationId == consult.ConsultationId, ct);
         if (c is null)
             throw new InvalidOperationException("No medical certificate has been issued for this visit.");
+        //JJQR - AI (2026-12-01) - why: old saved certificates ("a; b; c") print each diagnosis on its own line; her own pick of Paragraph is kept
+        var dxText = c.DiagnosisText;
+        if (consult is not null && MedCertPrintLayout.Get(bookingId) != DiagnosisLayout.Paragraph && dxText?.Contains(';') == true)
+        {
+            var rows = await db.ConsultationDiagnoses.AsNoTracking().Where(d => d.ConsultationId == consult.ConsultationId).Select(d => new { d.Icd10Code, d.CustomDescription }).ToListAsync(ct);
+            var codes = rows.Where(r => r.Icd10Code != null).Select(r => r.Icd10Code!).ToList();
+            var names = await db.Icd10Codes.AsNoTracking().Where(i => codes.Contains(i.Code)).Select(i => i.Description).ToListAsync(ct);
+            dxText = ClinicNode.Core.Doctor.ConsultRules.SplitConnectedDiagnoses(dxText, rows.SelectMany(r => new[] { r.CustomDescription, r.Icd10Code }).Concat(names));
+        }
+        //JJQR - END
         var cert = new MedCertData
         {
             IssueDate = ClinicPrintForms.Iso(c.IssueDate),
@@ -114,12 +124,13 @@ public sealed class ClinicFormsPrintDocumentFactory : IPrintDocumentFactory
             ExaminedAt = c.ExaminedAt,
             ExaminationDateFrom = ClinicPrintForms.Iso(c.ExaminationDateFrom),
             ExaminationDateTo = ClinicPrintForms.Iso(c.ExaminationDateTo),
-            DiagnosisText = c.DiagnosisText,
+            DiagnosisText = dxText,
             Recommendations = c.Recommendations,
             PurposeException = c.PurposeException,
             ComeBackOn = ClinicPrintForms.Iso(c.ComeBackOn),
             //JJQR - AI (2026-11-27) - why: the doctor's "Print as" choice for this visit; not chosen = read from the text (numbered/bulleted = List, anything else = Paragraph)
-            DiagnosisParagraph = MedCertPrintLayout.For(bookingId, c.DiagnosisText) == DiagnosisLayout.Paragraph,
+            RecommendationsParagraph = MedCertPrintLayout.GetRec(bookingId) is { } rec ? rec == DiagnosisLayout.Paragraph : null, //JJQR - AI (2026-12-01) - why: her pick under Recommendations, else read from the text //JJQR - END
+            DiagnosisParagraph = MedCertPrintLayout.For(bookingId, dxText) == DiagnosisLayout.Paragraph,
             //JJQR - END
         };
         // The consultation page prints the certificate without the S2 line (doctor: name, license, PTR only).

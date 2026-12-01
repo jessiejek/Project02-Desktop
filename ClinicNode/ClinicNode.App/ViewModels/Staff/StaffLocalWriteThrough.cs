@@ -51,6 +51,30 @@ public static class StaffLocalWriteThrough
             await using var db = await factory.CreateDbContextAsync(timeout.Token);
             await SyncLocalStore.EnsureSchemaAsync(db, timeout.Token);
 
+            //JJQR - AI (2026-12-01) - why: owner's certificate printed a blank License No.: the doctor (and patient) already on this computer were never read again, so a license / PTR / address changed online printed the OLD value
+            // until the next sync. Read both again (at the same time, 4 s at most); no answer = keep the copy we have. Unpushed local work is never overwritten (ApplyAsync).
+            async Task<JsonObject?> FreshAsync(string path)
+            {
+                using var quick = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                quick.CancelAfter(TimeSpan.FromSeconds(4));
+                try { return await api.GetAsync<JsonObject>(path, null, quick.Token); }
+                catch (Exception) { return null; }
+            }
+            var hasDoctorId = Guid.TryParse(Str(booking, "doctor_id", "doctorId"), out var freshDoctorId);
+            var hasPatientId = Guid.TryParse(Str(booking, "patient_id", "patientId"), out var freshPatientId);
+            var knownDoctor = hasDoctorId && await db.Set<ClinicApp.Domain.Entities.Doctor>().AsNoTracking().AnyAsync(d => d.DoctorId == freshDoctorId, timeout.Token);
+            var knownPatient = hasPatientId && await db.Set<ClinicApp.Domain.Entities.Patient>().AsNoTracking().AnyAsync(p => p.PatientId == freshPatientId, timeout.Token);
+            var doctorRead = knownDoctor ? FreshAsync($"/api/doctors/{freshDoctorId:D}") : Task.FromResult<JsonObject?>(null);
+            var patientRead = knownPatient ? FreshAsync($"/api/patients/{freshPatientId:D}") : Task.FromResult<JsonObject?>(null);
+            await Task.WhenAll(doctorRead, patientRead);
+            foreach (var (aggregate, rowId, row) in new[] { ("doctor", freshDoctorId, doctorRead.Result), (Aggregates.Patient, freshPatientId, patientRead.Result) })
+            {
+                if (row is null) continue;
+                try { await ApplyAsync(db, aggregate, rowId.ToString(), Strip(row), timeout.Token); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { db.ChangeTracker.Clear(); } // keep the copy we have
+            }
+            //JJQR - END
+
             //JJQR - AI (21 Nov 2026) - parents first: the doctor (staff_account → doctor). Its own try: a refused doctor read still lets the booking try.
             try
             {

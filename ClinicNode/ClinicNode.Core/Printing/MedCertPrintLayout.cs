@@ -19,5 +19,13 @@ public static class MedCertPrintLayout
     public static DiagnosisLayout For(Guid bookingId, string? text) => Get(bookingId) ?? ClinicFormsHtml.DiagnosisLayoutFromText(text);
 
     public static void Set(Guid bookingId, DiagnosisLayout layout) => Chosen[bookingId] = layout;
+
+    //JJQR - AI (2026-12-01) - why: owner: "apila recommendation": the same pick for Recommendations (its own, so each can differ)
+    static readonly ConcurrentDictionary<Guid, DiagnosisLayout> ChosenRec = new();
+    public static DiagnosisLayout? GetRec(Guid bookingId) => ChosenRec.TryGetValue(bookingId, out var v) ? v : null;
+    public static DiagnosisLayout ForRec(Guid bookingId, string? text) => GetRec(bookingId) ?? ClinicFormsHtml.DiagnosisLayoutFromText(text);
+    public static void SetRec(Guid bookingId, DiagnosisLayout layout) => ChosenRec[bookingId] = layout;
+    public static void ClearRec(Guid bookingId) => ChosenRec.TryRemove(bookingId, out _);
+    //JJQR - END
 }
 //JJQR - END

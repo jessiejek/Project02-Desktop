@@ -64,13 +64,17 @@ public class GoldenParityTests
             "mc" => ClinicFormsHtml.BuildMedicalCertificateHtml(new MedCertHtmlOptions(Str(i, "origin"), Str(i, "pageSize"), Doctor(i.GetProperty("doctor")),
                 Patient(i.GetProperty("patient")), Str(i, "issueDate"), Str(i, "address"), Str(i, "examinedAt"), Str(i, "examFrom"), Str(i, "examTo"),
                 Str(i, "diagnosis"), Str(i, "recommendations"), Str(i, "purposeException"), Str(i, "comeBackOn"),
-                S(i, "diagnosisLayout") == "paragraph")), //JJQR - AI (2026-11-27) - why: "Print as: Paragraph" cases //JJQR - END
+                S(i, "diagnosisLayout") == "paragraph", S(i, "recommendationsLayout") is { Length: > 0 } rl ? rl == "paragraph" : null)), //JJQR - AI (2026-11-27) - why: "Print as: Paragraph" cases //JJQR - END
             "lab" => ClinicFormsHtml.BuildLabRequestHtml(new LabHtmlOptions(Str(i, "origin"), Str(i, "pageSize"), Doctor(i.GetProperty("doctor")),
                 Patient(i.GetProperty("patient")), Str(i, "age"), Str(i, "date"), Strings(i, "tests"),
                 i.TryGetProperty("diagnoses", out _) ? Strings(i, "diagnoses") : null, S(i, "clinicalNotes"),
                 i.TryGetProperty("items", out _) ? Strings(i, "items") : null)),
             _ => throw new InvalidOperationException(kind),
         };
+        //JJQR - AI (2026-12-01) - why: a Windows checkout (autocrlf) puts CRLF inside the C# CSS text, so every form "differed" from the LF fixtures. Line endings do not change the printout; compare without them
+        expected = expected.Replace("\r\n", "\n");
+        actual = actual.Replace("\r\n", "\n");
+        //JJQR - END
         if (expected != actual)
         {
             var at = 0;

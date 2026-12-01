@@ -329,13 +329,63 @@ public class ClinicPrintFormsTests
             new PrintDoctor("Jane Doe", null, null), new PrintPatient("Juan"), "", "", "", "", "", dx, "", "", "", paragraph));
         int Rules(string h) => System.Text.RegularExpressions.Regex.Matches(h, "<div class=\"wl\"></div>").Count - 3;
         var p = Html(para);
-        Assert.Contains("Diagnosis/ Impressions:</span>Patient presented with 3 days of fever, cough and body malaise; no difficulty of breathing. Clinical impression is acute upper respiratory tract infection, r/o dengue fever. Advised rest &amp; hydration &lt;2 days&gt;.</div>", p);
-        Assert.Equal(3, Rules(p));
+        Assert.Contains("Diagnosis/ Impressions:</span><br>Patient presented with 3 days of fever, cough and body malaise; no difficulty of breathing. Clinical impression is acute upper respiratory tract infection, r/o dengue fever. Advised rest &amp; hydration &lt;2 days&gt;.</div>", p);
+        Assert.Equal(4, Rules(p)); // the label line + three wrapped lines
         Assert.True(Rules(Html(para + " " + para)) > 3);
-        Assert.Contains("--dx-fs:6pt", Html(string.Concat(Enumerable.Repeat(para, 5))));
-        Assert.Contains("</span>1) URTI<br><br>Rule out dengue.</div>", Html("1) URTI\n\nRule out dengue."));
-        Assert.Contains("</span>1) URTI<br>2) AGE</div>", Html("1) URTI\n2) AGE")); // Paragraph never joins with "; "
-        Assert.Contains("</span>1) URTI<br>2) AGE</div>", Html("1) URTI\n2) AGE", paragraph: false));
+        var huge = Html(string.Concat(Enumerable.Repeat(para, 5)));
+        Assert.Contains("Page 2 of 2", huge); // very long text continues on page 2 (2026-12-01)
+        Assert.Contains("Diagnosis/ Impressions (continued):", huge);
+        Assert.Contains("</span><br>1) URTI<br><br>Rule out dengue.</div>", Html("1) URTI\n\nRule out dengue."));
+        Assert.Contains("</span><br>1) URTI<br>2) AGE</div>", Html("1) URTI\n2) AGE")); // Paragraph never joins with "; "
+        Assert.Contains("</span><br>1) URTI<br>2) AGE</div>", Html("1) URTI\n2) AGE", paragraph: false));
+    }
+    //JJQR - END
+
+    //JJQR - AI (2026-12-01) - why: owner: "apila recommendation, bullets pod, and 1 line after sa DIAGNOSIS ug recommendation ang input" (same cases as the web print-forms.test.mjs)
+    [Fact]
+    public void Text_starts_one_line_below_both_labels_and_recommendations_print_as_a_list_or_a_paragraph()
+    {
+        string Html(string recs, bool? paragraph = null) => ClinicFormsHtml.BuildMedicalCertificateHtml(new MedCertHtmlOptions("", "148mm 210mm",
+            new PrintDoctor("Jane Doe", null, null), new PrintPatient("Juan"), "", "", "", "", "", "1) URTI", recs, "", "", false, paragraph));
+        Assert.Contains("Diagnosis/ Impressions:</span><br>1) URTI</div>", Html("Rest"));
+        Assert.Contains("Recommendations:</span><br>Rest</div>", Html("Rest"));
+        Assert.Contains("Recommendations:</span><br>• Rest<br>• Fluids &amp; ORS</div>", Html("• Rest\n• Fluids & ORS"));
+        Assert.Contains("Recommendations:</span><br>1) Rest<br>2) Fluids</div>", Html("1) Rest;2) Fluids"));
+        Assert.Contains("Recommendations:</span><br>1) Rest;2) Fluids</div>", Html("1) Rest;2) Fluids", paragraph: true));
+        Assert.Contains("Recommendations:</span></div>", Html(""));
+        Assert.Contains("<div class=\"write mc-rec\" style=\"top:5.100in;--dx-lh:0.230in;--dx-h:1.380in;--dx-fs:9pt\">", Html("• a\n• b\n• c\n• d\n• e"));
+    }
+
+    [Fact]
+    public void Old_connected_diagnoses_become_lines_only_when_every_part_is_a_diagnosis_of_the_visit()
+    {
+        string?[] dx = ["Test diagnosis 1", "Test diagnosis 2", "Test diagnosis 3"];
+        Assert.Equal("1) Test diagnosis 1\n2) Test diagnosis 2", ClinicNode.Core.Doctor.ConsultRules.SplitConnectedDiagnoses("Test diagnosis 1;  test diagnosis 2", dx)!.Replace("test", "Test"));
+        Assert.Equal("Seen for fever; advised rest", ClinicNode.Core.Doctor.ConsultRules.SplitConnectedDiagnoses("Seen for fever; advised rest", dx));
+        Assert.Equal("1) A\n2) B; C", ClinicNode.Core.Doctor.ConsultRules.SplitConnectedDiagnoses("1) A\n2) B; C", dx));
+        Assert.Null(ClinicNode.Core.Doctor.ConsultRules.SplitConnectedDiagnoses(null, dx));
+    }
+
+    [Fact]
+    public void Several_diagnoses_fill_the_certificate_as_a_numbered_list_one_stays_plain()
+    {
+        Assert.Equal("1) Asthma\n2) URI", ClinicNode.Core.Doctor.ConsultRules.DiagnosisTextFromConsult(["1) Asthma", " URI ", ""], "fallback"));
+        Assert.Equal("Asthma", ClinicNode.Core.Doctor.ConsultRules.DiagnosisTextFromConsult(["Asthma"], null));
+        Assert.Equal("Assessment only", ClinicNode.Core.Doctor.ConsultRules.DiagnosisTextFromConsult([], "  Assessment only  "));
+        Assert.Equal(DiagnosisLayout.Lines, ClinicFormsHtml.DiagnosisLayoutFromText("1) Asthma\n2) URI"));
+    }
+
+    [Fact]
+    public void Recommendation_list_is_bullets_unless_already_numbered_and_its_print_pick_is_separate()
+    {
+        foreach (var t in new[] { "", null, "Rest", "• Rest", "2.5 ml daily" }) Assert.True(ClinicFormsHtml.RecommendationIsBullets(t));
+        Assert.False(ClinicFormsHtml.RecommendationIsBullets("\n1) Rest"));
+        var a = Guid.NewGuid();
+        MedCertPrintLayout.SetRec(a, DiagnosisLayout.Paragraph);
+        Assert.Null(MedCertPrintLayout.Get(a));
+        Assert.Equal(DiagnosisLayout.Paragraph, MedCertPrintLayout.ForRec(a, "1) Rest"));
+        MedCertPrintLayout.ClearRec(a);
+        Assert.Equal(DiagnosisLayout.Lines, MedCertPrintLayout.ForRec(a, "1) Rest"));
     }
     //JJQR - END
 }

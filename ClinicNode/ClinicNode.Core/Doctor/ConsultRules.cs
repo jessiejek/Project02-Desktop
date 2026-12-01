@@ -151,9 +151,23 @@ public static class ConsultRules
 
     public static string DiagnosisTextFromConsult(IEnumerable<string?> descriptions, string? assessment)
     {
-        var fromDx = string.Join("; ", descriptions.Select(d => (d ?? "").Trim()).Where(d => d.Length > 0));
-        return fromDx.Length > 0 ? fromDx : (assessment ?? "").Trim();
+        //JJQR - AI (2026-12-01) - why: owner: "diagnosis impressions we have numbers but they are all connected". Several diagnoses were filled in joined with "; " (printed as one paragraph); now each is its own numbered line, so the certificate opens and prints as a List. One diagnosis stays plain.
+        var list = descriptions.Select(d => (d ?? "").Trim()).Where(d => d.Length > 0).ToList();
+        if (list.Count > 1) return ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisTextFromRows(list);
+        return list.Count == 1 ? list[0] : (assessment ?? "").Trim();
+        //JJQR - END
     }
+
+    //JJQR - AI (2026-12-01) - why: certificates saved before today hold the visit's diagnoses joined with "; " and printed connected. When every ";" part IS one of the visit's diagnoses it is that old filled-in text (not her own paragraph): give each its own numbered line. Anything else is returned unchanged.
+    public static string? SplitConnectedDiagnoses(string? text, IEnumerable<string?> descriptions)
+    {
+        static string Norm(string? s) => Regex.Replace(s ?? "", "\\s+", " ").Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(text) || text.IndexOf(';') < 0 || text.Trim().IndexOf('\n') >= 0) return text;
+        var known = descriptions.Select(Norm).Where(x => x.Length > 0).ToHashSet();
+        var parts = text.Split(';').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+        return parts.Count > 1 && parts.All(x => known.Contains(Norm(x))) ? ClinicNode.Core.Printing.ClinicFormsHtml.DiagnosisTextFromRows(parts) : text;
+    }
+    //JJQR - END
 
     public static bool ShouldApplyTemplateDiagnosis(IEnumerable<string?> descriptions, string? assessment) =>
         DiagnosisTextFromConsult(descriptions, assessment).Length == 0;
