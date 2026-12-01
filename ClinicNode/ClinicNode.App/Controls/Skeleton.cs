@@ -11,9 +11,18 @@ public sealed class SkeletonBar : BoxView
         CornerRadius = radius;
         Color = ClinicTheme.Color("SurfaceContainerHigh");
         SemanticProperties.SetDescription(this, "Loading");
-        Loaded += (_, _) => new Animation(v => Opacity = v, 0.45, 1).Commit(this, "skeleton-pulse", 16, 900, Easing.SinInOut, repeat: () => true);
+        Loaded += (_, _) => { if (IsShown()) new Animation(v => Opacity = v, 0.45, 1).Commit(this, "skeleton-pulse", 16, 900, Easing.SinInOut, repeat: IsShown); }; //JJQR - AI (2026-12-01) - why: was "repeat: () => true", a hidden skeleton kept pulsing for as long as the page was open //JJQR - END
         Unloaded += (_, _) => this.AbortAnimation("skeleton-pulse");
     }
+
+    //JJQR - AI (2026-12-01) - why: the page hides the skeleton's parent, not the bar, so check every parent; the pulse ends within one beat of being hidden
+    private bool IsShown()
+    {
+        for (Element? e = this; e is not null; e = e.Parent)
+            if (e is VisualElement { IsVisible: false }) return false;
+        return true;
+    }
+    //JJQR - END
 }
 
 public static class Skeleton

@@ -51,6 +51,11 @@ public static class MauiProgram
                 fonts.AddFont("fa-solid-900.ttf", "FASolid");
                 fonts.AddFont("fa-regular-400.ttf", "FARegular");
             });
+#if WINDOWS
+        //JJQR - AI (2026-12-01) - why: MAUI's Windows ticker piles up frame callbacks and freezes the app (see WindowsTicker); Replace works whether MAUI registered its own before or not
+        builder.Services.Replace(ServiceDescriptor.Scoped<Microsoft.Maui.Animations.ITicker>(_ => new ClinicNode.App.WinUI.WindowsTicker()));
+        //JJQR - END
+#endif
 
         try { SQLitePCL.Batteries_V2.Init(); }
         catch { /* bundled by EF / SQLitePCLRaw if already initialized */ }
