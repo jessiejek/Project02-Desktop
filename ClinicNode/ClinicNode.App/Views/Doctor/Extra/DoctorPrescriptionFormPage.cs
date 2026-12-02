@@ -344,10 +344,10 @@ public sealed class DoctorPrescriptionFormPage : ContentPage
         }
     }
 
-    /// <summary>web NewRxTab (also used inside the template modal). <paramref name="onAdd"/> gets the line (route defaults to PO) and "Add to Favorites".</summary>
+    /// <summary>web NewRxTab (also used inside the template modal). <paramref name="onAdd"/> gets the line (route stays blank unless picked) and "Add to Favorites".</summary>
     private void NewTab(VerticalStackLayout body, Func<TplRxLine, bool, Task> onAdd)
     {
-        var d = new RxDraft { AsNeeded = false }; // web: useState(false), route "PO"
+        var d = new RxDraft { AsNeeded = false }; // web: useState(false), route blank
         TplMedicine? picked = null;
         var addToFavorites = false;
         var query = new Entry { Placeholder = "Medication — pick from the list or just type it" };
@@ -359,8 +359,7 @@ public sealed class DoctorPrescriptionFormPage : ContentPage
             d.GenericName = (picked?.GenericName ?? query.Text ?? "").Trim();
             d.MedicineId = picked?.MedicineId ?? Guid.Empty;
             if (d.GenericName.Length == 0 || d.Quantity.Trim().Length == 0) return;
-            if (d.Route.Trim().Length == 0) d.Route = "PO";
-            await onAdd(d.ToLine("PO"), addToFavorites);
+            await onAdd(d.ToLine(), addToFavorites);
         });
         void Sync()
         {

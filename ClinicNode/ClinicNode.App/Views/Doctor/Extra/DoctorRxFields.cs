@@ -17,7 +17,7 @@ public sealed class RxDraft
     public string Quantity { get; set; } = "";
     public string Instruction { get; set; } = "";
     public bool IsControlled { get; set; }
-    public string Route { get; set; } = "PO";
+    public string Route { get; set; } = "";
     public string? Meal { get; set; }
     public List<string> Slots { get; set; } = [];
     public bool? AsNeeded { get; set; }
@@ -139,9 +139,9 @@ public static class DoctorRxFields
     public static View TemplateLine(RxDraft d, IReadOnlyList<TplMedicine> catalog)
     {
         //JJQR - AI (Nov 21, 2026) - one tidy block per medicine: name on top, dose / quantity / route in a row, then timing on the left and duration + notes on the right
-        var route = new Picker { ItemsSource = Routes.ToList() };
+        var route = new Picker { ItemsSource = Routes.Prepend("(none)").ToList() };
         route.SelectedItem = Routes.Contains(d.Route) ? d.Route : null;
-        route.SelectedIndexChanged += (_, _) => d.Route = route.SelectedItem as string ?? "";
+        route.SelectedIndexChanged += (_, _) => d.Route = route.SelectedItem is string r && r != "(none)" ? r : "";
 
         // medicine name on its own full-width row, then dosage | quantity | route in three equal columns
         var name = StaffUi.Field("Medicine", Input(d.GenericName, "Generic name", v => { d.GenericName = v; d.MedicineId = MatchMedicine(catalog, v); }));

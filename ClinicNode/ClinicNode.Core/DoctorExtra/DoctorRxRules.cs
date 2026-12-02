@@ -89,7 +89,7 @@ public static class DoctorRxRules
 
     public static string AllergyConflict(string genericName, string allergen) => $"Allergy conflict: {genericName} ↔ {allergen}";
 
-    public const string PrintSigIncomplete = "Complete dose, route, frequency, and duration (sig) before printing.";
+    public const string PrintSigIncomplete = "Complete dose, frequency, and duration (sig) before printing.";
 
     static readonly Regex FrequencyLike = new(@"\b(bd|bid|tid|qid|qd|q\d+h|daily|every|\d+\s*x|\d+x|times?\s*(a|per)\s*day|once|twice|thrice|hourly|weekly|prn)\b", RegexOptions.ECMAScript | RegexOptions.CultureInvariant);
     static readonly Regex DurationLike = new(@"\b(day|days|week|weeks|month|months|ongoing|maintenance|maintain)\b", RegexOptions.ECMAScript | RegexOptions.CultureInvariant);
@@ -98,7 +98,7 @@ public static class DoctorRxRules
     public static bool PrintSigComplete(TplRxLine l)
     {
         if (string.IsNullOrWhiteSpace(l.Dosage)) return false;
-        if (string.IsNullOrWhiteSpace(l.Route)) return false;
+
         var instruction = (l.Instruction ?? "").ToLowerInvariant();
         var hasFreq = !string.IsNullOrWhiteSpace(l.Timing) || FrequencyLike.IsMatch(instruction);
         if (!hasFreq) return false;
@@ -274,7 +274,7 @@ public static class DoctorRxRules
             if (alerts.FirstOrDefault(a => a.Level == "block") is { } block) { skipped.Add((item.GenericName, "safety", block.Message)); continue; }
             if (names.Any(n => n.Trim().ToLowerInvariant() == key)) { skipped.Add((item.GenericName, "duplicate", $"{item.GenericName} is already on the list")); continue; }
             if (alerts.FirstOrDefault(a => a.Level == "warn") is { } warn) warnings.Add(warn.Message);
-            toAdd.Add(item with { Route = item.Route ?? "PO" });
+            toAdd.Add(item); //JJQR - AI (Dec 2, 2026) - doctor: a blank Route stays blank //JJQR - END
             names.Add(item.GenericName);
         }
         return new RxApplyPlan(toAdd, skipped, warnings);

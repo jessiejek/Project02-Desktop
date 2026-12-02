@@ -981,7 +981,7 @@ public partial class ConsultationPage : ContentPage
     }
     //JJQR - END
     private string _rxTab = "new";
-    static RxLine NewRx() => new() { Route = "PO" };
+    static RxLine NewRx() => new() { Route = "" }; //JJQR - AI (Dec 2, 2026) - doctor: Route starts blank //JJQR - END
 
     //JJQR - AI (Nov 21, 2026) - Prescription as two panes: LEFT = what is prescribed, RIGHT = "Add medicine" form
     int _rxMarkA = -1, _rxMarkB = -1;
@@ -1141,7 +1141,7 @@ public partial class ConsultationPage : ContentPage
         SectionHost.Children.Add(typedHint);
         Bind(AddEntry("Dosage / strength", rxNew.Dosage), v => rxNew.Dosage = v ?? "");
         Bind(AddEntry("# Quantity (e.g. 30, 1 box)", rxNew.Quantity), v => rxNew.Quantity = v ?? "");
-        Bind(AddEntry("Route", rxNew.Route ?? "PO"), v => rxNew.Route = v);
+        Bind(AddEntry("Route", rxNew.Route ?? ""), v => rxNew.Route = v);
 
         // RxTimingFields: Meal timing, Times, As needed
         SectionHost.Children.Add(ClinicTheme.Text("Meal timing", "FieldLabel"));
@@ -1222,7 +1222,7 @@ public partial class ConsultationPage : ContentPage
             rxNew.GenericName = rxNew.GenericName.Trim();
             rxNew.Quantity = rxNew.Quantity.Trim();
             rxNew.Dosage = (rxNew.Dosage ?? "").Trim();
-            if (string.IsNullOrWhiteSpace(rxNew.Route)) rxNew.Route = "PO";
+
             if (rxNew.MedicineId is null && _medicines.FirstOrDefault(m => m.GenericName.Equals(rxNew.GenericName, StringComparison.OrdinalIgnoreCase)) is { } m) rxNew.MedicineId = m.MedicineId;
             if (_rxEditOriginal is not null) { D.Prescriptions.Insert(Math.Min(Math.Max(0, _rxEditIndex), D.Prescriptions.Count), rxNew); _rxEditOriginal = null; } else D.Prescriptions.Add(rxNew); //JJQR - AI (Nov 21, 2026) - an edited medicine goes back where it was //JJQR - END
             //JJQR - AI (21 Nov 2026) - gap close (ConsultationPage.Gaps.cs)

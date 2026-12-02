@@ -34,7 +34,7 @@ Clinic system for **Grace Medical Clinic** (one doctor + front desk). Four repos
   - No database or backend change. Not clicked through; not tried on a real iPad or on paper. Web and desktop go out together.
   - Several diagnoses now fill the certificate as "1) ... / 2) ..." lines (were joined with "; " and printed connected), desktop and web; picking List also converts connected text. Desktop: the doctor (license / PTR) and patient are read again before a print (an old local copy printed a blank License No.).
   - Consultation print buttons (desktop and web) are always shown: solid teal = something to print, grey "No ..." = nothing. Old saved certificates with connected diagnoses print as a numbered list when every part is a diagnosis of the visit.
-  - Owner rule (1 Dec): after a change run only the affected tests; the full suites only before a release.
+  - Owner rule (1 Dec, tightened 2 Dec, MANDATORY): after a change run only the affected tests (none affected = run none); never re-run what already passed or old failures; full suites only before a release and only if not already passed on that code; report in one line.
   - Seen in the QA log only (about 2 s after start, caught, not fixed): an alert shown before the window is ready ("XamlRoot").
 - **Node on the Windows PC:** `%LOCALAPPDATA%\nvm` also has Node 22 and 24. Web tests: `node --experimental-strip-types --test "src/**/*.test.mjs"` (378 pass, the 13 old failures).
 - **Not recorded:** a Windows click-through or real-iPad check of v0.2.46–v0.2.52.

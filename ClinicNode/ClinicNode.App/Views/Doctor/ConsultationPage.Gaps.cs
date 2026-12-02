@@ -532,7 +532,7 @@ public partial class ConsultationPage
                     if (!RxSafeToAdd(fav.GenericName)) return;
                     //JJQR - END
                     if (RxIsDuplicate(fav.GenericName)) { err.Text = "Item already exist."; err.IsVisible = true; return; }
-                    D.Prescriptions.Add(new RxLine { MedicineId = fav.MedicineId, GenericName = fav.GenericName, Dosage = fav.Dosage, Quantity = fav.Quantity, Instruction = fav.Instruction, Route = "PO" });
+                    D.Prescriptions.Add(new RxLine { MedicineId = fav.MedicineId, GenericName = fav.GenericName, Dosage = fav.Dosage, Quantity = fav.Quantity, Instruction = fav.Instruction });
                     D.NoMedsConfirmed = false;
                     RenderSection(); Changed();
                 }));

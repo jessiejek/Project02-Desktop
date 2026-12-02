@@ -125,7 +125,7 @@ public partial class ConsultationPage
             if (names.Any(n => (n ?? "").Trim().ToLowerInvariant() == key)) { skipped.Add((item.GenericName!, "duplicate", $"{item.GenericName} is already on the list")); continue; }
             var copy = Clone(item);
             copy.Id = null;
-            if (string.IsNullOrWhiteSpace(copy.Route)) copy.Route = "PO";
+            
             toAdd.Add(copy);
             names.Add(item.GenericName!);
         }
