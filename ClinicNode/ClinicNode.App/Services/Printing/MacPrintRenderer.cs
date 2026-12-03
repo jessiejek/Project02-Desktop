@@ -61,7 +61,9 @@ public static class MacPrintRenderer
             var pages = (int)renderer.NumberOfPages;
             // Fixed forms (and thermal rolls) are one sheet; only a long (several-sheet) prescription and printer-default jobs may flow.
             //JJQR - AI (2026-11-29) - why: a long prescription is now several full A5 sheets, each (but the last) marked class "rx-more" (it was one flowing "form-tall" form); without this the Mac would draw only the first sheet
-            var flows = kind == PaperKind.PrinterDefault || document.Html.Contains(" rx-more\"", StringComparison.Ordinal);
+            //JJQR - AI (2026-12-04) - why: a long medical certificate (mc-more) or lab request (lab-more) is several sheets too; only "rx-more" was recognised, so the Mac drew page 1 alone
+            var flows = kind == PaperKind.PrinterDefault || new[] { " rx-more\"", " mc-more\"", " lab-more\"" }.Any(c => document.Html.Contains(c, StringComparison.Ordinal));
+            //JJQR - END
             //JJQR - END
             var drawPages = flows ? Math.Max(1, pages) : 1;
 

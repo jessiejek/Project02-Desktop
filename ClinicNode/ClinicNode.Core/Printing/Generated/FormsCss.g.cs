@@ -112,6 +112,9 @@ img { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exa
     overflow: hidden;
     page-break-after: avoid;
     break-after: avoid;
+    /* JJQR - AI (2026-12-03) - why: owner/doctor: more than 1 sheet of medicines printed a blank page after each sheet. A sheet exactly as tall as the paper spills by a rounding fraction, so on paper it is 0.5mm shorter (positions are from the top, nothing moves). */
+    height: calc({{height}} - 0.5mm) !important;
+    /* JJQR - END */
   }
   .rx-row { break-inside: avoid; page-break-inside: avoid; }
 }

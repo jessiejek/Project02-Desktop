@@ -1,5 +1,7 @@
 # HANDOFF (updated 1 Dec 2026, Manila time)
 
+> **Ship window (owner, 4 Dec 2026): NO shipping from 9:00 AM to 9:00 PM Manila. Shipping is allowed 9:00 PM to 9:00 AM.** This replaces any earlier window in this repo.
+
 Same file in all three repos (`Project02-Desktop`, `Project02-be`, `Project02-fe`).
 
 **Reading order:** this file → `Project02-Desktop/docs/handoff/00-START-HERE.md` → `Project02-Desktop/CLAUDE.md`. The older numbered docs are background only. **If anything disagrees, this file wins**; if this file and `git log` disagree, the code wins.
