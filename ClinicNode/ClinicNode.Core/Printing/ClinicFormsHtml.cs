@@ -91,6 +91,15 @@ public static class ClinicFormsHtml
 
     internal static string JsNumber(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
+    //JJQR - AI (2026-12-04) - why: owner: bigger patient name on all printables; a long name steps down. Same as the web patientNameSpan.
+    static string PatientNameSpan(string? name)
+    {
+        var n = name ?? "";
+        var size = n.Length > 30 ? " pt-xlong" : n.Length > 24 ? " pt-long" : "";
+        return "<span class=\"u grow pt-name" + size + "\">" + E(n) + "</span>";
+    }
+    //JJQR - END
+
     static string LetterheadHtml(string origin) =>
         "<div class=\"lh\">" +
           "<img class=\"lh-logo\" src=\"" + Asset(origin, "logo.png") + "\" alt=\"\" />" +
@@ -179,7 +188,7 @@ public static class ClinicFormsHtml
             "<div class=\"mc-to\">To whom it may concern,</div>" +
             "<div class=\"mc-certify ln\"><span>This is to certify that " +
             TitleOpts(opts.Patient.Sex) +
-            "</span><span class=\"u grow\">" + E(opts.Patient.FullName) + "</span></div>" +
+            "</span>" + PatientNameSpan(opts.Patient.FullName) + "</div>" +
             "<div class=\"mc-residing ln\"><span>residing at</span><span class=\"u grow\">" + E(opts.Address) + "</span></div>" +
             "<div class=\"mc-exam ln\"><span>has been examined in</span><span class=\"u grow\">" + E(opts.ExaminedAt) + "</span></div>" +
             "<div class=\"mc-on ln\"><span>on</span><span class=\"u on-u\">" + E(opts.ExamFrom) +
@@ -743,7 +752,7 @@ public static class ClinicFormsHtml
             var inner =
                 LetterheadHtml(opts.Origin) +
                 "<div class=\"rule-double\"></div>" +
-                "<div class=\"rx-name\"><span>Patient's Name:</span><span class=\"u grow\">" + E(opts.Patient.FullName) + "</span></div>" +
+                "<div class=\"rx-name\"><span>Patient's Name:</span>" + PatientNameSpan(opts.Patient.FullName) + "</div>" +
                 "<div class=\"rx-age\"><span>Age:</span><span class=\"u age\">" + E(opts.Age) + "</span></div>" +
                 "<div class=\"rx-sex\"><span>Sex:</span><span class=\"u sex\">" + E(opts.Patient.Sex) + "</span></div>" +
                 "<div class=\"rx-addr\"><span>Address:</span><span class=\"u grow\">" + E(opts.Patient.Address) + "</span></div>" +
@@ -914,7 +923,7 @@ public static class ClinicFormsHtml
         var inner =
             LetterheadHtml(opts.Origin) +
             "<div class=\"rule-double\"></div>" +
-            "<div class=\"rx-name\"><span>Patient's Name:</span><span class=\"u grow\">" + E(opts.Patient.FullName) + "</span></div>" +
+            "<div class=\"rx-name\"><span>Patient's Name:</span>" + PatientNameSpan(opts.Patient.FullName) + "</div>" +
             "<div class=\"rx-age\"><span>Age:</span><span class=\"u age\">" + E(opts.Age) + "</span></div>" +
             "<div class=\"rx-sex\"><span>Sex:</span><span class=\"u sex\">" + E(opts.Patient.Sex) + "</span></div>" +
             "<div class=\"rx-addr\"><span>Address:</span><span class=\"u grow\">" + E(opts.Patient.Address) + "</span></div>" +

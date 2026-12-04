@@ -50,7 +50,7 @@ public static partial class ReceiptDocument
             {pending}<h1>Official Receipt</h1>
                                  <p class="meta">{E(string.IsNullOrEmpty(m.OrNumber) ? "—" : m.OrNumber)}</p>
                                  <div class="card">
-                                   <p><strong>Patient:</strong> {E(m.PatientName)}</p>
+                                   <p><strong>Patient:</strong> <strong class="pt">{E(m.PatientName)}</strong></p>
                                    <p><strong>Doctor:</strong> {E(m.DoctorName)}</p>
                                    <p><strong>Date:</strong> {E(m.AppointmentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))}</p>
                                    <p><strong>Amount:</strong> ₱{E(QueueSlip.JsAmount(m.Amount))}</p>

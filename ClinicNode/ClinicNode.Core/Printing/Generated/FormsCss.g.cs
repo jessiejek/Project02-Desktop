@@ -122,6 +122,13 @@ img { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exa
 
     public static string A5LetterheadCss(string ruleTop) => "\n" + $$"""
 .lh { height: {{ruleTop}}; }
+/* JJQR - AI (2026-12-04) - why: bigger patient name; the two lines that hold it move up a little so the writing line stays where it was */
+.form .pt-name { font-size: 12pt; font-weight: 700; line-height: 1; }
+.form .pt-name.pt-long { font-size: 10pt; }
+.form .pt-name.pt-xlong { font-size: 8.5pt; }
+.form .rx-name { top: 1.715in; }
+.form .mc-certify { top: 2.89in; }
+/* JJQR - END */
 .lh-logo {
   left: 0.32in;
   top: 0.40in;

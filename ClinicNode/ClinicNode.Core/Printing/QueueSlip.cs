@@ -31,7 +31,7 @@ public static class QueueSlip
                             <p class="muted">{E(t.ClinicAddress)}</p>
                             <div class="queue">{E(NumberText(t))}</div>
                             {(t.IsPriority ? $"<p><strong>{PriorityText}</strong></p>" : "")}
-                            <p><strong>{E(t.PatientName)}</strong> ({E(t.PatientCode)})</p>
+                            <p><strong class="pt">{E(t.PatientName)}</strong> ({E(t.PatientCode)})</p>
                             <p class="muted">{E(t.DoctorName)}</p>
                             <p class="muted">{E(VisitLabel(t.VisitType))} · provisional ₱{JsAmount(t.ProvisionalFee)}</p>
                             <p class="muted">{E(IssuedAtText(t.IssuedAt))}</p>
@@ -59,7 +59,7 @@ body { width: {{paperMm}}mm; font-family: Arial, Helvetica, sans-serif; color: #
 .roll .clinic { font-size: {{(small ? 9 : 11)}}pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
 .roll .queue { font-size: {{(small ? 30 : 40)}}pt; font-weight: 700; line-height: 1.05; margin: 2mm 0; }
 .roll .prio { font-weight: 700; border: 1px solid #000; display: inline-block; padding: 0.4mm 1.5mm; }
-.roll .who { font-weight: 700; font-size: {{(small ? 9 : 11)}}pt; }
+.roll .who { font-weight: 700; font-size: {{(small ? 12 : 15)}}pt; }
 .roll hr { border: 0; border-top: 1px dashed #000; margin: 2mm 0; }
 """);
         var body =
@@ -92,7 +92,7 @@ body { width: {{paperMm}}mm; font-family: Arial, Helvetica, sans-serif; color: #
         lines.Add(("", EscPosStyle.Rule));
         lines.Add((NumberText(t), EscPosStyle.Huge));
         if (t.IsPriority) lines.Add(("PRIORITY LANE - Senior / PWD", EscPosStyle.Bold));
-        lines.Add((t.PatientName, EscPosStyle.Bold));
+        lines.Add((t.PatientName, EscPosStyle.Name));
         lines.Add((t.PatientCode, EscPosStyle.Normal));
         lines.Add((t.DoctorName, EscPosStyle.Normal));
         lines.Add(($"{VisitLabel(t.VisitType)} - provisional PHP {JsAmount(t.ProvisionalFee)}", EscPosStyle.Normal));
@@ -105,7 +105,7 @@ body { width: {{paperMm}}mm; font-family: Arial, Helvetica, sans-serif; color: #
         new EscPosBuilder(PrintPaper.EscPosColumns(roll)).Slip(ThermalLines(t), cut).ToArray();
 }
 
-public enum EscPosStyle { Normal, Bold, Huge, Rule }
+public enum EscPosStyle { Normal, Bold, Huge, Rule, Name } //JJQR - AI (2026-12-04) - why: patient name bigger on the thermal slip (double height) //JJQR - END
 
 /// <summary>Minimal ESC/POS command builder (Epson TM / XPrinter / most 58/80 mm POS printers). Text is sent as ASCII (PC437 subset).</summary>
 public sealed class EscPosBuilder
@@ -183,6 +183,13 @@ public sealed class EscPosBuilder
                     foreach (var l in Wrap(text, Math.Max(1, Columns / 3))) Line(l);
                     Bold(false).Size(1, 1);
                     break;
+                //JJQR - AI (2026-12-04) - why: patient name: double height, same width so it still fits
+                case EscPosStyle.Name:
+                    Size(1, 2).Bold(true);
+                    foreach (var l in Wrap(text, Columns)) Line(l);
+                    Bold(false).Size(1, 1);
+                    break;
+                //JJQR - END
                 case EscPosStyle.Bold:
                     Bold(true);
                     foreach (var l in Wrap(text, Columns)) Line(l);

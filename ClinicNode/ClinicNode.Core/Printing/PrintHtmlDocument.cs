@@ -37,6 +37,7 @@ public static class PrintHtmlDocument
     }
     .slip .queue { font-size: 28px; font-weight: 700; color: #00685f; margin: 8px 0; }
     .brand { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6d7a77; margin-bottom: 12px; }
+    .pt { font-size: 18px; font-weight: 700; }
 """;
 
     /// <summary>

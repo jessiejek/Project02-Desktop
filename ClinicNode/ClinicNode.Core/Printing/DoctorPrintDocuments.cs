@@ -33,7 +33,7 @@ public static class AppointmentSummaryDocument
         "<h1>Appointment Summary</h1>\n" +
         $"                     <p class=\"meta\">{E(b.AppointmentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))} · {E(b.Status)}</p>\n" +
         "                     <div class=\"card\">\n" +
-        $"                       <p><strong>Patient:</strong> {E(b.PatientName)} ({E(b.PatientCode)})</p>\n" +
+        $"                       <p><strong>Patient:</strong> <strong class=\"pt\">{E(b.PatientName)}</strong> ({E(b.PatientCode)})</p>\n" +
         $"                       <p><strong>Doctor:</strong> {E(b.DoctorName)} — {E(b.DoctorSpecialization)}</p>\n" +
         $"                       <p><strong>Amount due:</strong> ₱{E(JsNumber(b.AmountDue))}</p>\n" +
         $"                       <p><strong>Payment:</strong> {E(b.PaymentStatus)}{(string.IsNullOrEmpty(b.OrNumber) ? "" : " · " + E(b.OrNumber))}</p>\n" +
@@ -63,7 +63,7 @@ public static class PatientCardDocument
         sb.Append($"<p class=\"meta\">{E(c.ClinicName)}{(string.IsNullOrWhiteSpace(c.ClinicPhone) ? "" : " · " + E(c.ClinicPhone))}</p>\n");
         sb.Append("<div class=\"card idcard\">\n");
         sb.Append($"  <p class=\"code\">{E(c.PatientCode)}</p>\n");
-        sb.Append($"  <p><strong>{E(c.FullName)}</strong></p>\n");
+        sb.Append($"  <p><strong class=\"pt\">{E(c.FullName)}</strong></p>\n");
         sb.Append($"  <p><strong>Born:</strong> {E(Born(c.BirthDate))} · <strong>Sex:</strong> {E(c.Sex)}</p>\n");
         sb.Append($"  <p><strong>Blood type:</strong> {E(string.IsNullOrWhiteSpace(c.BloodType) ? "—" : c.BloodType)}</p>\n");
         sb.Append($"  <p><strong>Allergies:</strong> {E(c.Allergies.Count == 0 ? "—" : string.Join(", ", c.Allergies))}</p>\n");

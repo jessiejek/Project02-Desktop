@@ -16,7 +16,7 @@ public class QueueSlipAndReceiptTests
         Assert.Contains("<div class=\"brand\">Dr. Grace Gavino Clinic</div>", doc.Html);
         Assert.Contains("<div class=\"queue\">S-004</div>", doc.Html);
         Assert.Contains("<p><strong>PRIORITY LANE · Senior / PWD</strong></p>", doc.Html);
-        Assert.Contains("<p><strong>Juan &lt;Dela&gt; Cruz</strong> (MF-000123)</p>", doc.Html);
+        Assert.Contains("<p><strong class=\"pt\">Juan &lt;Dela&gt; Cruz</strong> (MF-000123)</p>", doc.Html);
         Assert.Contains("Follow-up · provisional ₱350</p>", doc.Html);
         Assert.Contains("11/21/2026, 2:15:00 PM", doc.Html);
     }
@@ -78,7 +78,7 @@ public class QueueSlipAndReceiptTests
         Assert.Equal(ClinicPrintKind.Receipt, doc.Info().Kind);
         Assert.Contains("<h1>Official Receipt</h1>", doc.Html);
         Assert.Contains("<p class=\"meta\">OR-2026-000123</p>", doc.Html);
-        Assert.Contains("<p><strong>Patient:</strong> Juan Dela Cruz</p>", doc.Html);
+        Assert.Contains("<p><strong>Patient:</strong> <strong class=\"pt\">Juan Dela Cruz</strong></p>", doc.Html);
         Assert.Contains("<p><strong>Doctor:</strong> Jane Doe</p>", doc.Html);
         Assert.Contains("<p><strong>Date:</strong> 2026-11-21</p>", doc.Html);
         Assert.Contains("<p><strong>Amount:</strong> ₱450</p>", doc.Html);
