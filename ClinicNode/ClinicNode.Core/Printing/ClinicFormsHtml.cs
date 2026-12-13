@@ -287,7 +287,7 @@ public static class ClinicFormsHtml
     static bool HasSavedStructured(RxLine item) =>
         (item.MealRelation ?? "").Trim().Length > 0 || (item.Timing ?? "").Trim().Length > 0 || item.AsNeeded.HasValue;
 
-    static string RxRow(RxLine item)
+    static string RxRow(RxLine item, bool roomy)
     {
         string? meal;
         IReadOnlyList<string> slots;
@@ -309,6 +309,10 @@ public static class ClinicFormsHtml
         }
         var name = RxSig.DisplayName(item.GenericName, item.Dosage);
         var qty = item.Quantity;
+        //JJQR - AI (Dec 13, 2026) - why: a long medicine name stays on ONE line, the font gets smaller to fit; port of rxNameFit in the web's print-forms-html.ts
+        var nameFit = RxNameFit(name, qty ?? "", roomy);
+        var nameStyle = nameFit.Size == (roomy ? 130 : 105) ? "" : " style=\"font-size:" + RxPt(nameFit.Size) + "\"";
+        //JJQR - END
         var sig = SigFreeText(item);
         var sigClass = "sig-free" + (sig.Length > 70 ? " sig-long" : "");
         var indication = item.Indication ?? "";
@@ -319,7 +323,7 @@ public static class ClinicFormsHtml
             "<tr class=\"rx-row\">" +
               "<td class=\"rx-med\">" +
                 "<div class=\"rx-med-top\">" +
-                  "<div class=\"rx-med-name\">" + E(name) + "</div>" +
+                  "<div class=\"rx-med-name\"" + nameStyle + ">" + E(name) + "</div>" +
                   "<div class=\"rx-qty\"># <span class=\"u\">" + E(qty) + "</span></div>" +
                 "</div>" +
                 "<div class=\"rx-sig\">" +
@@ -665,6 +669,25 @@ public static class ClinicFormsHtml
     }
     //JJQR - END
 
+    //JJQR - AI (Dec 13, 2026) - why: owner/doctor: the medicine name is printed on ONE line; the font shrinks in 0.5pt steps from the normal size (13pt roomy / 10.5pt) to fit the space beside "# qty" (3% spare), never below 7pt; a longer name still wraps at 7pt. Line-for-line port of rxNameFit / rxPt in the web's print-forms-html.ts (golden tests compare the HTML).
+    const int RxNameMin = 70; // 7pt, in tenths of a pt (the smallest the name gets; a longer name wraps to 2+ lines at this size)
+
+    /// <summary>"9.5pt" / "10pt" from tenths of a pt.</summary>
+    static string RxPt(int size10) => (size10 / 10) + (size10 % 10 != 0 ? "." + (size10 % 10) : "") + "pt";
+
+    /// <summary>The font size (tenths of a pt) that puts the medicine name on one line, and how many lines it takes at that size.</summary>
+    static (int Size, int Lines) RxNameFit(string name, string qty, bool roomy)
+    {
+        var baseSize = roomy ? 130 : 105;
+        long inner = roomy ? 1976000 : 1992000;
+        var qtyU = RxTextW(qty, true, baseSize) + 15000;
+        var avail = inner - 45000 - RxTextW("# ", true, baseSize) - (qtyU > 288000 ? qtyU : 288000);
+        for (var size = baseSize; size >= RxNameMin; size -= 5)
+            if (RxTextW(name, true, size) * 100 <= avail * 97) return (size, 1);
+        return (RxNameMin, RxWrapLines(name, true, RxNameMin, avail));
+    }
+    //JJQR - END
+
     static int RxRowHeight(RxLine item, bool roomy)
     {
         var name = RxSig.DisplayName(item.GenericName, item.Dosage);
@@ -677,12 +700,10 @@ public static class ClinicFormsHtml
         var mealSize = roomy ? 95 : 80;
         var indSize = roomy ? 95 : 85;
         long inner = roomy ? 1976000 : 1992000; // the medicine cell inside its padding (2.745in / 2.766in)
-        var qtyU = RxTextW(qty, true, nameSize) + 15000;
-        var nameAvail = inner - 45000 - RxTextW("# ", true, nameSize) - (qtyU > 288000 ? qtyU : 288000);
         var mealW = RxTextW("before/", true, mealSize) + RxTextW(" ", false, mealSize) + RxTextW("after", true, mealSize) + 52500;
         var sigAvail = inner - RxTextW("Sig.", true, labelSize) - 90000 - mealW;
         long indAvail = roomy ? 572000 : 587000;
-        var nameLines = RxWrapLines(name, true, nameSize, nameAvail);
+        var nameLines = RxNameFit(name, qty, roomy).Lines; //JJQR - AI (Dec 13, 2026) - one line when the font shrinks to fit //JJQR - END
         var sigLines = RxWrapLines(sig, false, sigSize, sigAvail);
         var indLines = RxWrapLines(item.Indication ?? "", false, indSize, indAvail);
         // line heights from the CSS; the fixed parts were fitted on 800 rendered rows per size
@@ -748,7 +769,7 @@ public static class ClinicFormsHtml
         var sb = new StringBuilder("<style>" + css + "</style>");
         for (var p = 0; p < pages.Count; p++)
         {
-            var rows = string.Concat(pages[p].Select(RxRow));
+            var rows = string.Concat(pages[p].Select(it => RxRow(it, layout.Roomy)));
             var inner =
                 LetterheadHtml(opts.Origin) +
                 "<div class=\"rule-double\"></div>" +
