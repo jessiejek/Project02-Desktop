@@ -1,6 +1,6 @@
 # HANDOFF (updated 1 Dec 2026, Manila time)
 
-> **Ship window (owner, 4 Dec 2026): NO shipping from 9:00 AM to 9:00 PM Manila. Shipping is allowed 9:00 PM to 9:00 AM.** This replaces any earlier window in this repo.
+> **Ship window (owner, 4 Dec 2026): NO shipping from 9:00 AM to 9:00 PM Manila. Shipping is allowed 9:00 PM to 9:00 AM.** This replaces any earlier window in this repo. **EMERGENCY EXCEPTION (owner, 7 Dec 2026): an emergency push of the WEB (Project02-fe, Vercel) is allowed at any time, because it causes no downtime. This does NOT cover the backend (a push to main redeploys the live server) or desktop tags; those keep the window. The owner must call it an emergency.**
 
 Same file in all three repos (`Project02-Desktop`, `Project02-be`, `Project02-fe`).
 

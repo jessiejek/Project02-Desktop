@@ -54,6 +54,18 @@ rx({ origin: "", pageSize: "148mm 210mm", doctor: doctorNoS2, patient: patientF,
 rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "November 29, 2026", items: [...meds, ...shortMeds, ...meds, shortMeds[1]] });
 rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "November 29, 2026", items: [] });
 // JJQR - END
+// JJQR - AI (Dec 13, 2026) - long medicine names stay on ONE line (the font shrinks, never below 7pt): the owner's photo names, 1 / 3 (roomy) and 5 (normal) lines, a name too long even at 7pt (wraps), a big quantity
+const longMeds = [
+  { generic_name: "PARACETAMOL/TRAMADOL (DOLCET)", dosage: "325MG/37.5MG TAB", quantity: "10", instruction: "1 tab every 6 hours", route: "PO", timing: "Breakfast,Dinner", meal_relation: "After", duration_kind: "Days", duration_value: 5, indication: "PAIN" },
+  { generic_name: "PANTOPRAZOLE/DOMPERIDONE", dosage: "40/30MG CAP", quantity: "10", instruction: "1 cap once a day", route: "PO", timing: "Breakfast", meal_relation: "Before", duration_kind: "Days", duration_value: 10 },
+  { generic_name: "HEXBIO POWDER", dosage: "SACHET", quantity: "10", instruction: "1 sachet a day", route: "PO", duration_kind: "Days", duration_value: 10 },
+  { generic_name: "AMOXICILLIN + CLAVULANIC ACID + SOMETHING VERY LONG INDEED (BRANDNAME FORTE)", dosage: "875MG/125MG/500MG EXTENDED RELEASE TABLET", quantity: "2 boxes of 14", instruction: "1 tab every 12 hours", route: "PO", duration_kind: "Days", duration_value: 7 },
+];
+rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "December 13, 2026", items: longMeds.slice(0, 1) });
+rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "December 13, 2026", items: longMeds.slice(0, 3) });
+rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "December 13, 2026", items: [...longMeds, shortMeds[0], shortMeds[1]] });
+rx({ origin: "", pageSize: "148mm 210mm", doctor, patient, age: "34", date: "December 13, 2026", items: longMeds.slice(3) });
+// JJQR - END
 mc({ origin: ORIGIN, pageSize: "148mm 210mm", doctor, patient, issueDate: "November 21, 2026", address: "Buaya, Lapu Lapu City", examinedAt: "Grace Medical Clinic", examFrom: "November 20, 2026", examTo: "November 21, 2026", diagnosis: "Acute   upper respiratory\ninfection", recommendations: "Rest for 3 days", purposeException: "", comeBackOn: "November 28, 2026" });
 mc({ origin: "", pageSize: "148mm 210mm", doctor: doctorNoS2, patient: patientF, issueDate: "June 1, 2026", address: "Pusok, Lapu-Lapu", examinedAt: "", examFrom: "", examTo: "", diagnosis: "", recommendations: "", purposeException: "  legal proceedings  ", comeBackOn: "" });
 // JJQR - AI (2026-11-27) - one diagnosis per ruled line: "1) ...;2) ..." with 3 items, "1." markers, 5 lines (extra ruled lines), a long item that wraps, doses/words that must not split, escaping
