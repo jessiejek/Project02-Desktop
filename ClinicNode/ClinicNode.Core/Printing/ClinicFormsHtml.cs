@@ -536,6 +536,19 @@ public static class ClinicFormsHtml
     }
     //JJQR - END
 
+    //JJQR - AI (2026-12-14) - why: the first diagnosis line shares its row with the label, so it wraps in the room left after the label (label width + 0.08in padding); the rest wraps at the full width. Exact port of wrapAfterLabel.
+    const long DxLblPad = 57600; // 0.08in in 1/10000 pt
+    static List<string> WrapAfterLabel(string text, string label)
+    {
+        var first = WrapText(text, DxW - RxTextW(label, false, DxSize) - DxLblPad, DxSize);
+        if (first.Count < 2) return first;
+        var rest = Regex.Replace(text, @"\s+", " ").Substring(first[0].Length).Trim();
+        var result = new List<string> { first[0] };
+        if (rest.Length > 0) result.AddRange(WrapText(rest, DxW, DxSize));
+        return result;
+    }
+    //JJQR - END
+
     /// <summary>Greedy word wrap; a word longer than the line is chopped. Never returns an empty list. Exact port of print-forms-html.ts wrapText.</summary>
     static List<string> WrapText(string text, long avail, int size10)
     {
@@ -579,15 +592,19 @@ public static class ClinicFormsHtml
         "--dx-lh:" + DxInches(lh) + ";--dx-h:" + DxInches(lh * n) + ";--dx-fs:" + (lh >= 170 ? "9pt" : lh >= 140 ? "8pt" : lh >= 115 ? "7pt" : "6pt");
 
     //JJQR - AI (2026-12-01) - why: owner: "1 line after sa DIAGNOSIS ug recommendation ang input": the label has the first ruled line to itself and the text starts on the next one; same block for Diagnosis and Recommendations. Exact port of print-forms-html.ts writeBlock.
-    static string WriteBlock(string cls, string label, int n, string style, IEnumerable<string> lines)
+    //JJQR - AI (2026-12-14) - why: owner: Diagnosis text starts right after "Diagnosis/ Impressions:" on the same line (inline = true for the Diagnosis block only). Exact port of print-forms-html.ts writeBlock.
+    static string WriteBlock(string cls, string label, int n, string style, IEnumerable<string> lines, bool inline = false)
     {
         var rules = new StringBuilder();
         for (var i = 0; i < n; i++) rules.Append("<div class=\"wl\"></div>");
-        var body = string.Join("<br>", lines.Select(E));
+        var encoded = lines.Select(E).ToList();
+        var body = inline && encoded.Count > 0
+            ? " " + encoded[0] + (encoded.Count > 1 ? "<br>" + string.Join("<br>", encoded.Skip(1)) : "")
+            : "<br>" + string.Join("<br>", encoded);
         return "<div class=\"write " + cls + "\"" + (style.Length > 0 ? " style=\"" + style + "\"" : "") + "><div class=\"write-lines\">" + rules + "</div>" +
             "<div class=\"write-text\">" +
             "<span class=\"write-lbl\">" + label + "</span>" +
-            (lines.Any() ? "<br>" + body : "") +
+            (encoded.Count > 0 ? body : "") +
             "</div></div>";
     }
     //JJQR - END
@@ -602,9 +619,9 @@ public static class ClinicFormsHtml
         var dxItems = WriteItems(opts.Diagnosis, opts.DiagnosisParagraph ? DiagnosisLayout.Paragraph : DiagnosisLayout.Lines);
         var recItems = WriteItems(opts.Recommendations,
             opts.RecommendationsParagraph is { } recPara ? (recPara ? DiagnosisLayout.Paragraph : DiagnosisLayout.Lines) : DiagnosisLayoutFromText(opts.Recommendations));
-        var dx = dxItems.SelectMany(x => WrapText(x, DxW, DxSize)).ToList();
+        var dx = dxItems.SelectMany((x, i) => i == 0 ? WrapAfterLabel(x, DxLabel + ":") : WrapText(x, DxW, DxSize)).ToList(); //JJQR - AI (2026-12-14) - why: first diagnosis line sits beside the label //JJQR - END
         var rec = recItems.SelectMany(x => WrapText(x, DxW, DxSize)).ToList();
-        var nd = Math.Max(DxLines, 1 + dx.Count);
+        var nd = Math.Max(DxLines, dx.Count); //JJQR - AI (2026-12-14) - why: the first diagnosis line shares the label's row //JJQR - END
         var nr = Math.Max(DxLines, 1 + rec.Count);
 
         var p = exceptionText.Length > 0 ? WrapText(Regex.Replace(exceptionText, @"\s+", " "), DxW, DxSize).Count : 0;
@@ -620,7 +637,7 @@ public static class ClinicFormsHtml
         var top = 4170 + shift;
         var discMax = 7200 - discH; // just above "Please come back on" (7.27in)
         if (nd == DxLines && nr == DxLines && !pLong && 5900 + shift <= discMax + 70)
-            return ([new McSheet(WriteBlock("mc-diag", DxLabel + ":", nd, "", dxItems), WriteBlock("mc-rec", RecLabel + ":", nr, "", recItems), null)], purpose);
+            return ([new McSheet(WriteBlock("mc-diag", DxLabel + ":", nd, "", dxItems, true), WriteBlock("mc-rec", RecLabel + ":", nr, "", recItems), null)], purpose);
 
         var avail = discMax - top;
         int DiscTop(int end) => Math.Min(discMax, Math.Max(5900 + shift, end + 110));
@@ -631,7 +648,7 @@ public static class ClinicFormsHtml
             var gap = 170 + Math.Min(70, avail - 280 - lh * (nd + nr));
             var recTop = top + lh * nd + gap;
             return ([new McSheet(
-                WriteBlock("mc-diag", DxLabel + ":", nd, "top:" + DxInches(top) + ";" + WriteVars(lh, nd), dxItems),
+                WriteBlock("mc-diag", DxLabel + ":", nd, "top:" + DxInches(top) + ";" + WriteVars(lh, nd), dxItems, true),
                 WriteBlock("mc-rec", RecLabel + ":", nr, "top:" + DxInches(recTop) + ";" + WriteVars(lh, nr), recItems),
                 DiscTop(recTop + lh * nr))], purpose);
         }
@@ -648,11 +665,16 @@ public static class ClinicFormsHtml
             string sDx = "", sRec = "";
             if (sheets.Count == 0 || di < dx.Count)
             {
-                var take = Math.Min(dx.Count - di, room - 1);
-                sDx = WriteBlock("mc-diag", DxLabel + (sheets.Count > 0 ? " (continued):" : ":"), 1 + take, "top:" + DxInches(at) + ";" + WriteVars(pageLh, 1 + take), dx.Skip(di).Take(take).ToList());
+                //JJQR - AI (2026-12-14) - why: first sheet: the first diagnosis line shares the label's row; "(continued)" pages keep the label on its own row
+                var first = sheets.Count == 0;
+                var lead = first ? 0 : 1;
+                var take = Math.Min(dx.Count - di, room - lead);
+                var rows = Math.Max(1, lead + take);
+                sDx = WriteBlock("mc-diag", DxLabel + (sheets.Count > 0 ? " (continued):" : ":"), rows, "top:" + DxInches(at) + ";" + WriteVars(pageLh, rows), dx.Skip(di).Take(take).ToList(), first);
                 di += take;
-                room -= 1 + take;
-                at += pageLh * (1 + take) + 170;
+                room -= rows;
+                at += pageLh * rows + 170;
+                //JJQR - END
             }
             if (di >= dx.Count && (!recStarted || ri < rec.Count) && room >= (rec.Count > 0 ? 2 : 1))
             {

@@ -329,15 +329,15 @@ public class ClinicPrintFormsTests
             new PrintDoctor("Jane Doe", null, null), new PrintPatient("Juan"), "", "", "", "", "", dx, "", "", "", paragraph));
         int Rules(string h) => System.Text.RegularExpressions.Regex.Matches(h, "<div class=\"wl\"></div>").Count - 3;
         var p = Html(para);
-        Assert.Contains("Diagnosis/ Impressions:</span><br>Patient presented with 3 days of fever, cough and body malaise; no difficulty of breathing. Clinical impression is acute upper respiratory tract infection, r/o dengue fever. Advised rest &amp; hydration &lt;2 days&gt;.</div>", p);
-        Assert.Equal(4, Rules(p)); // the label line + three wrapped lines
+        Assert.Contains("Diagnosis/ Impressions:</span> Patient presented with 3 days of fever, cough and body malaise; no difficulty of breathing. Clinical impression is acute upper respiratory tract infection, r/o dengue fever. Advised rest &amp; hydration &lt;2 days&gt;.</div>", p);
+        Assert.Equal(3, Rules(p)); // three wrapped lines, the first beside the label (2026-12-14)
         Assert.True(Rules(Html(para + " " + para)) > 3);
-        var huge = Html(string.Concat(Enumerable.Repeat(para, 5)));
+        var huge = Html(string.Concat(Enumerable.Repeat(para, 6)));
         Assert.Contains("Page 2 of 2", huge); // very long text continues on page 2 (2026-12-01)
         Assert.Contains("Diagnosis/ Impressions (continued):", huge);
-        Assert.Contains("</span><br>1) URTI<br><br>Rule out dengue.</div>", Html("1) URTI\n\nRule out dengue."));
-        Assert.Contains("</span><br>1) URTI<br>2) AGE</div>", Html("1) URTI\n2) AGE")); // Paragraph never joins with "; "
-        Assert.Contains("</span><br>1) URTI<br>2) AGE</div>", Html("1) URTI\n2) AGE", paragraph: false));
+        Assert.Contains("</span> 1) URTI<br><br>Rule out dengue.</div>", Html("1) URTI\n\nRule out dengue."));
+        Assert.Contains("</span> 1) URTI<br>2) AGE</div>", Html("1) URTI\n2) AGE")); // Paragraph never joins with "; "
+        Assert.Contains("</span> 1) URTI<br>2) AGE</div>", Html("1) URTI\n2) AGE", paragraph: false));
     }
     //JJQR - END
 
@@ -347,7 +347,7 @@ public class ClinicPrintFormsTests
     {
         string Html(string recs, bool? paragraph = null) => ClinicFormsHtml.BuildMedicalCertificateHtml(new MedCertHtmlOptions("", "148mm 210mm",
             new PrintDoctor("Jane Doe", null, null), new PrintPatient("Juan"), "", "", "", "", "", "1) URTI", recs, "", "", false, paragraph));
-        Assert.Contains("Diagnosis/ Impressions:</span><br>1) URTI</div>", Html("Rest"));
+        Assert.Contains("Diagnosis/ Impressions:</span> 1) URTI</div>", Html("Rest")); // Diagnosis text starts right after its label (2026-12-14)
         Assert.Contains("Recommendations:</span><br>Rest</div>", Html("Rest"));
         Assert.Contains("Recommendations:</span><br>• Rest<br>• Fluids &amp; ORS</div>", Html("• Rest\n• Fluids & ORS"));
         Assert.Contains("Recommendations:</span><br>1) Rest<br>2) Fluids</div>", Html("1) Rest;2) Fluids"));
